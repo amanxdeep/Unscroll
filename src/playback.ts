@@ -44,15 +44,13 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
     const end = Number.isFinite(receipt.at) ? Math.min(receipt.at!,Date.now()) : Date.now()
     const after = Math.min(delta,Math.max(0,(end-state.due)/1000))
     const before = delta-after
-    if (before > 0 && lease.normal === true) {
-      const qualifies = !lease.qualified && lease.total-priorBase+before >= 3
-      state.history = recordHistory(state.history,lease.due,lease.bucket,before,lease.videoId,qualifies)
-    }
+    const history = before>0 && lease.normal===true
+      ? await historyUpdate(lease.due,lease.bucket,before,lease.videoId,!lease.qualified && lease.total-priorBase+before>=3) : {}
     if (after > 0) {
-      const warningCount = await charge(lease.bucket,after,after>=3,state,lease)
+      const warningCount = await charge(lease.bucket,after,after>=3,state,lease,history)
       if (warningCount !== undefined) await openViewingWarning(lease,warningCount)
-    } else if (before > 0 && lease.normal === true && state.history) {
-      await browser.storage.local.set({history:state.history})
+    } else if (Object.keys(history).length) {
+      await browser.storage.local.set(history)
     }
     lease.due=state.due
     lease.total=Math.max(lease.total,receipt.total)

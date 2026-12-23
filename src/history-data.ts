@@ -2,12 +2,33 @@
 // boundary; split watch time by allowance while deduplicating across sources.
 type HistoryDay = {intentional:number,direct:number,unique:string[]}
 type ActivityDays = Record<string,HistoryDay>
-function recordHistory(history:ActivityDays | undefined, due:number, bucket:Allowance,
-  seconds:number, id:string | undefined, qualifies:boolean): ActivityDays {
-  const key = String(due)
-  const previous = history?.[key] ?? {intentional:0,direct:0,unique:[]}
-  const unique = qualifies && id && !previous.unique.includes(id) ? [...previous.unique,id] : previous.unique
-  return {...history,[key]:{...previous,[bucket]:previous[bucket]+seconds,unique}}
+const historyPrefix = 'history:'
+function historyKey(due:number) {return historyPrefix+String(due)}
+function addHistory(previous:HistoryDay | undefined,bucket:Allowance,seconds:number,
+  id:string | undefined,qualifies:boolean): HistoryDay {
+  const day=previous ?? {intentional:0,direct:0,unique:[]}
+  const unique=qualifies && id && !day.unique.includes(id) ? [...day.unique,id] : day.unique
+  return {...day,[bucket]:day[bucket]+seconds,unique}
+}
+async function historyUpdate(due:number,bucket:Allowance,seconds:number,id:string|undefined,qualifies:boolean) {
+  const key=historyKey(due)
+  const stored=await browser.storage.local.get(key)
+  const previous=stored[key] ?? (await browser.storage.local.get('history')).history?.[String(due)]
+  return {[key]:addHistory(previous,bucket,seconds,id,qualifies)}
+}
+async function readHistory(): Promise<ActivityDays> {
+  const state=await browser.storage.local.get(null)
+  const days:ActivityDays={}
+  for (const [key,value] of Object.entries(state)) if(key.startsWith(historyPrefix)) days[key.slice(historyPrefix.length)]=value
+  // The pre-release Dot snapshot used one combined object. Merge only absent
+  // days when reviewing an older snapshot; never overwrite newer day entries.
+  for (const [key,value] of Object.entries(state.history ?? {}) as [string,HistoryDay][]) days[key] ??= value
+  return days
+}
+async function removeHistory() {
+  const state=await browser.storage.local.get(null)
+  const keys=Object.keys(state).filter(key=>key==='history'||key.startsWith(historyPrefix))
+  if (keys.length) await browser.storage.local.remove(keys)
 }
 type Summary = {intentional:number,direct:number,unique:number}
 function historySummary(history:ActivityDays | undefined, due:number) {

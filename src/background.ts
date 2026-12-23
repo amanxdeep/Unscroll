@@ -35,13 +35,13 @@ browser.runtime.onMessage.addListener((message, sender) => {
   const settingsSource = sender.url === browser.runtime.getURL('settings.html')
   const historySource = sender.url === browser.runtime.getURL('history.html')
   if (historySource) {
-    if (message === 'history') return serial(async () => {const state=await balances();return historySummary(state.history,state.due)})
+    if (message === 'history') return serial(async () => {const state=await balances();return historySummary(await readHistory(),state.due)})
     if (message === 'prepareClear') return serial(async () => {const at=Date.now();await browser.storage.session.set({historyClearAt:at});return at})
     if (message === 'cancelClear') return serial(async () => {await browser.storage.session.remove('historyClearAt');return true})
     if (message?.type === 'clearHistory') return serial(async () => {
       const {historyClearAt} = await browser.storage.session.get('historyClearAt')
       if (typeof historyClearAt !== 'number' || Date.now()-historyClearAt<30000 || message.phrase !== 'DELETE MY HISTORY' || message.confirm !== true) return false
-      await browser.storage.local.remove('history')
+      await removeHistory()
       await browser.storage.session.remove('historyClearAt')
       return true
     })
@@ -98,9 +98,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
   }
 })
 
-async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifies: boolean, state: DailyBalances, lease: PlaybackLease) {
+async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifies: boolean, state: DailyBalances, lease: PlaybackLease, extra:Record<string,HistoryDay>={}) {
   const left = state[bucket] - seconds
-  const update: Record<string, number | ActivityDays> = { [bucket]: Math.max(0, left) }
+  const update: Record<string, number | HistoryDay> = {...extra, [bucket]: Math.max(0, left) }
   const overrun = overrunKey(bucket)
   if (left < 0) update[overrun] = (state[overrun] ?? 0) - left
   let warningCount: number | undefined
@@ -114,7 +114,7 @@ async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifi
       update.nextWarning = views + interval()
     } else update.nextWarning = next
   }
-  if (lease.normal === true) update.history = recordHistory(state.history,state.due,bucket,seconds,lease.videoId,qualifies)
+  if (lease.normal === true) Object.assign(update,await historyUpdate(state.due,bucket,seconds,lease.videoId,qualifies))
   await browser.storage.local.set(update)
   return warningCount
 }

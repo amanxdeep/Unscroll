@@ -8,7 +8,8 @@ function resetDue(now: number, previous = 0) {
 }
 
 async function balances(): Promise<DailyBalances> {
-  const stored = await browser.storage.local.get(null) as Partial<DailyBalances>
+  const stored = await browser.storage.local.get(['due','intentional','direct','views','nextWarning',
+    'intentionalOverrun','directOverrun','limits','pendingLimits']) as Partial<DailyBalances>
   const now = Date.now()
   const due = resetDue(now, stored.due)
   if (due !== stored.due || stored.intentional === undefined || stored.direct === undefined) {
@@ -17,7 +18,6 @@ async function balances(): Promise<DailyBalances> {
       intentionalOverrun:0, directOverrun:0}
     if (stored.limits) daily.limits = stored.limits
     if (stored.pendingLimits) daily.pendingLimits = stored.pendingLimits
-    if (stored.history) daily.history = stored.history
     const state = applyDueLimits(daily, now)
     await browser.storage.local.set(state)
     scheduleAccountingWake(state)

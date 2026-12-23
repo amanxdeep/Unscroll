@@ -5,10 +5,11 @@ const {readFileSync} = require('node:fs')
 function setup() {
   const storage = seed => {
     const data = {...seed}
-    return {data,get:async key=>key === null ? structuredClone(data) :
+    return {data,get:async key=>key === null ? structuredClone(data) : Array.isArray(key) ?
+      Object.fromEntries(key.filter(k=>k in data).map(k=>[k,structuredClone(data[k])])) :
       key in data ? {[key]:structuredClone(data[key])} : {},
       set:async values=>Object.assign(data,structuredClone(values)),
-      remove:async key=>{delete data[key]}}
+      remove:async key=>{for(const k of Array.isArray(key)?key:[key]) delete data[k]}}
   }
   const local = storage({}), session = storage({active:true})
   const tabs = new Map([[1,{id:1,active:true,windowId:1,incognito:false}], [2,{id:2,active:true,windowId:2,incognito:true}]])
@@ -190,13 +191,13 @@ test('F16 clearing history requires wait, exact phrase and final confirmation',a
   await a.claim(1,'normal','intentional',0,false,'normal-fixture')
   await a.receipt(1,'normal',3,true)
   await a.send({type:'setLimit',bucket:'intentional',minutes:5},'settings.html')
-  const before=JSON.stringify(Object.fromEntries(Object.entries(a.local).filter(([k])=>k!=='history')))
+  const before=JSON.stringify(Object.fromEntries(Object.entries(a.local).filter(([k])=>k!=='history'&&!k.startsWith('history:'))))
   await a.send('prepareClear')
   assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:true}),false)
   a.advance(30000)
   assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:false}),false)
   assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:true}),true)
-  assert.equal(a.local.history,undefined)
+  assert.equal(Object.keys(a.local).filter(k=>k.startsWith('history:')).length,0)
   assert.equal(JSON.stringify(a.local),before)
 })
 test('F15 reset preserves old history but unique count can qualify on new day',async()=>{
@@ -224,16 +225,16 @@ test('F03 rollover separates pre-reset and post-reset seconds and requires reche
   const split=await a.receipt(1,'cross',3.5)
   assert.equal(split.reason,'reset')
   assert.equal(a.local.direct,299.5)
-  const old=a.local.history[String(due)]
+  const old=a.local['history:'+due]
   assert.equal(old.direct,3)
   assert.equal(old.unique.length,1)
-  assert.equal(a.local.history[String(+next)].direct,0.5)
-  assert.equal(a.local.history[String(+next)].unique.length,0)
+  assert.equal(a.local['history:'+(+next)].direct,0.5)
+  assert.equal(a.local['history:'+(+next)].unique.length,0)
   assert.equal((await a.claim(1,'cross','direct',3.5,true,'crossing')).ok,true)
   a.advance(2500)
   await a.receipt(1,'cross',6,true)
   assert.equal(a.local.direct,297)
-  assert.equal(a.local.history[String(+next)].unique.length,1)
+  assert.equal(a.local['history:'+(+next)].unique.length,1)
 })
 
 test('F09 grace survives another tab using the separate direct allowance',async()=>{
