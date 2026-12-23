@@ -89,7 +89,7 @@ async function run(origin, pref) {
     const playing = (starts = 1) => driver.wait(() => js(`window.starts === ${starts} && !document.querySelector("video").paused && !document.querySelector("video").muted`), 6000, 'Expected playback')
     const noGate = () => js('!document.querySelector("#unscroll-gate")')
     const seekEnd = () => driver.executeScript('document.querySelector("video").currentTime=document.querySelector("video").duration-.05')
-    const numbers = ({session}) => [session.direct, session.intentional]
+    const numbers = ({local}) => [local.direct, local.intentional]
     async function settings(values = {}) {
       await visit('/lab')
       return lab({settings:{direct:60,...values}})
@@ -138,7 +138,7 @@ async function run(origin, pref) {
       await driver.navigate().back()
       await prompt(watch)
       await visit('/lab')
-      assert.equal((await lab()).session.direct,60)
+      assert.equal((await lab()).local.direct,60)
       await driver.switchTo().newWindow('tab')
       await visit('/shorts/a?duration=8')
       await prompt(watch)

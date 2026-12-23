@@ -16,13 +16,14 @@ async function profile(autoplay, run) {
     driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).build()
     console.log('Firefox', (await driver.getCapabilities()).get('browserVersion'), 'autoplay pref', autoplay)
     const page = await driver.getWindowHandle()
-    async function install(origin, allowPrivateBrowsing) {
+    async function install(origin, allowPrivateBrowsing, popupTest) {
       fs.cpSync('dist', tmp, {recursive:true})
       const file = path.join(tmp,'manifest.json')
       const manifest = JSON.parse(fs.readFileSync(file))
       manifest.host_permissions = manifest.content_scripts[0].matches = ['http://127.0.0.1/*']
       manifest.permissions.push('sessions')
       fs.writeFileSync(file, JSON.stringify(manifest))
+      if (popupTest) fs.appendFileSync(path.join(tmp,'popup.js'), '\n;(' + popupTest + ')()')
       fs.appendFileSync(path.join(tmp,'policy.js'), `
         onYouTube = url => url.origin === ${JSON.stringify(origin)}
         if (typeof youtubeHome === 'function') youtubeHome = () => ${JSON.stringify(origin + '/')}
@@ -40,10 +41,21 @@ async function profile(autoplay, run) {
           if (!msg.lab || sender.url !== ${JSON.stringify(origin+'/lab')}) return
           return (async () => {
             const {settings,open,restore} = msg.lab
-            if (settings) await browser.storage.session.set(settings)
+            if (msg.lab.popup) await browser.tabs.create({url:browser.runtime.getURL('popup.html'),active:false})
+            if (msg.lab.restart) await browser.storage.session.clear()
+            if (msg.lab.expire) browser.alarms.create(idleAlarm, {when:Date.now()+100})
+            if (settings) {
+              await serial(balances)
+              const {direct,intentional} = settings
+              if (direct !== undefined) await browser.storage.local.set({direct})
+              if (intentional !== undefined) {
+                await browser.storage.local.set({intentional})
+                await serial(() => changeMode(true))
+              }
+            }
             if (open) await browser.windows.create({incognito:true,url:open})
             if (restore) await browser.sessions.restore()
-            return {allowed:await browser.extension.isAllowedIncognitoAccess(),
+            return {alarm:await browser.alarms.get(idleAlarm),allowed:await browser.extension.isAllowedIncognitoAccess(),
               badge:await browser.action?.getBadgeText({}),
               session:await browser.storage.session.get(null),local:await browser.storage.local.get(null)}
           })()

@@ -115,7 +115,7 @@ async function main() {
       await change('/shorts/second')
       await driver.wait(async()=>await title()==='End of Short',5000)
       await driver.executeScript(video+".dispatchEvent(new Event('durationchange'))")
-      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay'])
+      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay','Return to Strict Mode'])
       await replay()
       console.log('PASS M2 new Shorts blocked on in-page navigation, regular playback and scrolling restored')
     })

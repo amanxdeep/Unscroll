@@ -1,27 +1,32 @@
 # M3 · Strict and Intentional modes
 
-#planned · #current · [Progress index](README.md) · F01–F06, Q02, Q04
+#in-review · #current · [Progress index](README.md) · F01–F06, Q02, Q04
 
 ## Plan before execution
 
-- [ ] Check Strict startup, deliberate Intentional entry and one-click exit.
-- [ ] Connect search-only reveal, direct-link confirmation and the correct allowance to each route.
-- [ ] Test mode restoration and preservation across tabs, direct-link completion and restart.
+- [x] Check Strict startup, deliberate Intentional entry and one-click exit.
+- [x] Connect search-only reveal, direct-link confirmation and the correct allowance to each route.
+- [x] Test mode restoration across tabs, direct-link expiry and simulated session loss.
+- [ ] Verify a full restart and disable/re-enable with a persistent extension installation.
 
 ## Bugs encountered
 
-None recorded.
+2026-12-24 · The prototype used the presence of an Intentional balance to grant access. Leaving it in place after exit would keep Shorts available. Separated session access from daily usage. The fullscreen exit test now checks both the blocked player and retained usage.
+
+2026-12-24 · The direct Replay test failed because it counted the new global exit as an extra playback action. Updated the exact button list and verified that Replay still returns to the original clip.
 
 ## Improvements
 
-None recorded.
+Keep Q04 wording provisional. The popup implements the proposed checklist, 15-second wait and exact phrase. Q02 comment visibility remains open. Configurable limits and concurrent playback accounting belong to M4. Ignored warning handling depends on M5.
 
 ## What was implemented
 
-No changes recorded.
+The [toolbar popup](../src/popup.html) manages entry. [Mode handling](../src/modes.ts) uses session storage for access, a Firefox alarm for inactivity and local aggregates for both daily allowances. [Background](../src/background.ts) serializes updates. [Player controls](../src/content.ts) refresh search and gate state across tabs and expose one-click exit in fullscreen.
 
 ## Verification
 
 Verify A02–A05. Before Watch, a direct link stays paused and silent with no usage recorded.
 
-**Results** — No checks run yet.
+2026-12-24 · Eight unit tests passed, including both scheduled reset cases. Firefox 162.0.2 headless passed [blocking](../tests/blocking.cjs), [manual playback and routing](../tests/firefox.cjs), [private limits](../tests/limits.cjs) and [mode checks](../tests/modes.cjs) on loopback fixtures.
+
+The popup ran in an extension tab with a real 15-second wait. Tests checked the five-minute schedule, foreground cancellation, accelerated alarm delivery, last-tab closure and clearing session storage while retaining local balances. The temporary installation cannot survive a browser restart. Next, check restart and re-enable with a persistent build, including actual toolbar sizing. Live YouTube was not rerun for M3.

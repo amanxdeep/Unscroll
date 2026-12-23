@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Unscroll</title>
+<link rel="stylesheet" href="popup.css">
+<header>Unscroll <strong id="mode" role="status">Checking…</strong></header>
+<p id="private" hidden>To protect private windows, allow private access in Firefox Add-ons.</p>
+<button id="exit" hidden>Return to Strict Mode</button>
+<button id="begin" hidden>Enter Intentional Mode</button>
+<form hidden>
+  <label><input type="checkbox">I know what I came to watch.</label>
+  <label><input type="checkbox">I’ll stop when my viewing time is up.</label>
+  <label><input type="checkbox">I understand usage is recorded locally.</label>
+  <label for="phrase">Type <b>I CHOOSE TO WATCH SHORTS</b></label>
+  <input id="phrase" autocomplete="off" disabled>
+  <button id="confirm" disabled>Enter Intentional Mode</button>
+  <button type="button" id="cancel">Stay in Strict Mode</button>
+</form>
+<p id="notice" role="status"></p>
+<script src="popup.js"></script>
+</html>

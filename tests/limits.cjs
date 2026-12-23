@@ -80,7 +80,7 @@ async function run() {
       const switchTo = handle => driver.switchTo().window(handle)
       const status = async () => {
         await switchTo(page)
-        return (await lab()).session
+        return (await lab()).local
       }
       const charge = async (handle, route, title, label) => {
         await switchTo(handle)
@@ -147,6 +147,7 @@ async function run() {
       const playedSeconds = await js('document.querySelector("video").currentTime')
       assert.ok(playedSeconds >= 30 && playedSeconds < 32, `Stopped at ${playedSeconds}s`)
       const elapsed = (await status()).directOverrun
+      assert.equal((await lab()).session.active, true, 'Direct expiry changed mode')
       assert.ok(elapsed >= 30 && elapsed < 31, `Recorded ${elapsed}s of overrun`)
       console.log('PASS unknown-duration Short gets at most 30 seconds of grace and paused time is excluded')
 
@@ -167,10 +168,11 @@ async function run() {
       assert.equal(await noPlayback(), true)
       await switchTo(page)
       state = await lab()
-      assert.equal(state.session.direct, 0)
-      assert.equal(state.session.intentional, 0)
-      assert.equal(state.session.views, 3)
-      assert.deepEqual(state.local, {})
+      assert.equal(state.local.direct, 0)
+      assert.equal(state.local.intentional, 0)
+      assert.equal(state.local.views, 3)
+      assert.equal(state.session.active, false)
+      assert.deepEqual(Object.keys(state.local).sort(), ['direct','directOverrun','due','intentional','intentionalOverrun','nextWarning','views'])
       assert.doesNotMatch(JSON.stringify(state.session), /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//)
       console.log('PASS both limits and Intentional views are shared; private activity leaves no stored identifiers or history')
     })

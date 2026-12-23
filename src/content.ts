@@ -1,4 +1,5 @@
 interface Settings {
+  active: boolean
   replay?: 'direct' | 'intentional'
   youtubeOpener: boolean
   search: boolean
@@ -21,6 +22,12 @@ let searchSource = false
 
 // Keep reveal state scoped to this document and this exact search query.
 let query: string | null = null
+let searchVersion = 0
+browser.runtime.onMessage.addListener(message => {
+  if (message?.type !== 'mode') return
+  query = null
+  syncSearch()
+})
 const reveal = document.createElement('button')
 reveal.id = 'unscroll-reveal'
 reveal.type = 'button'
@@ -35,11 +42,12 @@ function syncSearch() {
   const next = location.pathname === '/results' ? new URLSearchParams(location.search).get('search_query') : null
   if (next === query) return
   query = next
+  const version = ++searchVersion
   reveal.remove()
   document.documentElement.removeAttribute('data-unscroll-reveal')
   if (!query) return
   browser.runtime.sendMessage('canReveal').then(enabled => {
-    if (!enabled || query !== next) return
+    if (!enabled || version !== searchVersion || query !== next) return
     reveal.textContent = 'Show Shorts'
     reveal.setAttribute('aria-pressed', 'false')
     document.body.append(reveal)
@@ -108,6 +116,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   let fromYouTube = false
   let allowed: HTMLVideoElement | null = null
   let started = false
+  let revision = 0
   let search = false
   let meter: PlaybackMeter | undefined
   let timer: number | undefined
@@ -133,11 +142,48 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     b.onclick = action
     return b
   }
+  const exit = button('Return to Strict Mode', () => {
+    allowed?.pause()
+    void browser.runtime.sendMessage('strict')
+  })
+  exit.id = 'unscroll-exit'
+  function placeExit() {
+    if (!settings?.active || signal.aborted) return exit.remove()
+    const host = dialog.open ? dialog : document.fullscreenElement ?? document.body
+    if (host && exit.parentElement !== host) host.append(exit)
+  }
+  document.addEventListener('fullscreenchange', placeExit, {signal})
+  function modeChanged(message: {type:string, active:boolean, intentional:number}) {
+    if (message?.type !== 'mode' || !settings) return
+    settings.active = message.active
+    settings.intentional = message.active || !message.intentional ? message.intentional : undefined
+    placeExit()
+    if (!fromYouTube && selected.source !== 'intentional') return
+    revision++
+    if (!message.active) {
+      settle()
+      if (allowed) hold(allowed)
+      allowed = null
+      meter = undefined
+      warned = false
+      started = false
+      warning.remove()
+      settings.replay = undefined
+    }
+    update()
+  }
+  browser.runtime.onMessage.addListener(modeChanged)
+  function finish() {
+    if (fromYouTube && meter && meter.remaining <= 0) {
+      meter = undefined
+      void browser.runtime.sendMessage('strict')
+    }
+  }
   function show(text: string, label?: string, run?: () => void) {
     if (!document.body || signal.aborted) return
     // Repeated media events should not detach the focused consent button.
     if (dialog.open && dialog.firstElementChild?.textContent === text) {
-      const last = dialog.lastElementChild
+      const last = dialog.lastElementChild === exit ? exit.previousElementSibling : dialog.lastElementChild
       if (!run) return
       if (last instanceof HTMLButtonElement && last.textContent === label) {
         last.onclick = run
@@ -150,6 +196,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (label && run) dialog.append(button(label, run))
     if (!dialog.isConnected) document.body.append(dialog)
     if (!dialog.open) dialog.showModal()
+    placeExit()
   }
   function settle() {
     clearTimeout(timer)
@@ -174,6 +221,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       const video = allowed
       allowed = null
       hold(video)
+      finish()
       return show(exhausted)
     }
     if (!warned && meter.remaining > 0 && meter.remaining <= 10 &&
@@ -189,7 +237,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   async function start(video: HTMLVideoElement, resume = false) {
     if (signal.aborted || document.hidden || !video.isConnected) return
     if (!resume) {
+      const before = revision
       const fresh: Settings | undefined = await browser.runtime.sendMessage({type:'entry', id}).catch(() => undefined)
+      if (before !== revision) return
       if (!fresh) return show('Unable to check this Short')
       if (signal.aborted || document.hidden || !video.isConnected) return
       const left = fromYouTube ? fresh.intentional : fresh.direct
@@ -203,6 +253,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     allowed = video
     started = true
     dialog.close()
+    placeExit()
     video.loop = false
     loopGuard.observe(video, {attributes:true, attributeFilter:['loop']})
     video.muted = original.get(video) ?? false
@@ -239,6 +290,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (!settings) return
     if (advanced) {
       if (!selected.source) return show('Next Short blocked')
+      if (settings[selected.source] === undefined) return show('Intentional Mode required')
       if ((settings[selected.source] ?? 0) <= 0) return show(exhausted)
       return endScreen(recover)
     }
@@ -287,7 +339,10 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     allowed = null
     settle()
     warning.remove()
-    if (meter && meter.remaining <= 0) return show(exhausted)
+    if (meter && meter.remaining <= 0) {
+      finish()
+      return show(exhausted)
+    }
     endScreen(() => start(video))
   }, capture)
   document.addEventListener('visibilitychange', () => {
@@ -318,7 +373,10 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (!document.querySelector('video')?.readyState) update()
   }, 8000)
   signal.addEventListener('abort', () => {
+    browser.runtime.onMessage.removeListener(modeChanged)
+    exit.remove()
     settle()
+    finish()
     allowed?.pause()
     warning.remove()
     loopGuard.disconnect()

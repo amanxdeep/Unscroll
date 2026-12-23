@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Unscroll · M1 experiment",
+  "name": "Unscroll",
   "version": "0.1.0",
-  "description": "Firefox test build for single-Short playback. No persistent daily limit.",
+  "description": "Hide YouTube Shorts and choose when to watch a single clip.",
   "browser_specific_settings": {
     "gecko": {
       "id": "unscroll-m1@unscroll.invalid",
@@ -15,7 +15,8 @@
     }
   },
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.youtube.com/*",
@@ -26,6 +27,7 @@
   "background": {
     "scripts": [
       "policy.js",
+      "modes.js",
       "background.js"
     ]
   },
@@ -50,6 +52,7 @@
     }
   ],
   "action": {
-    "default_title": "Unscroll · M1"
+    "default_title": "Unscroll",
+    "default_popup": "popup.html"
   }
 }

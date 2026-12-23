@@ -17,14 +17,28 @@ browser.tabs.onRemoved.addListener(id => {
 async function privateStatus() {
   const allowed = await browser.extension.isAllowedIncognitoAccess()
   await browser.action.setBadgeText({text: allowed ? '' : '!'})
-  await browser.action.setTitle({title: allowed ? 'Unscroll · M1' :
+  await browser.action.setTitle({title: allowed ? 'Unscroll' :
     'Unscroll is off in private windows. Allow private access in Firefox Add-ons.'})
 }
 void privateStatus()
 
 // Serialize storage updates from normal and private windows. Store only aggregates.
 let pending = Promise.resolve()
+function serial<T>(task: () => Promise<T>) {
+  const result = pending.then(task)
+  pending = result.then(() => {}, error => console.error(error))
+  return result
+}
 browser.runtime.onMessage.addListener((message, sender) => {
+  if (sender.url === browser.runtime.getURL('popup.html')) {
+    if (message === 'enable') return serial(() => changeMode(true))
+    if (message === 'status') return serial(async () => ({
+      active: !!(await browser.storage.session.get('active')).active,
+      available: (await balances()).intentional > 0,
+      allowed: await browser.extension.isAllowedIncognitoAccess()
+    }))
+  }
+  if (message === 'strict') return serial(() => changeMode(false))
   if (!sender.tab) return
   if (message?.type === 'link' && sender.tab.id !== undefined && typeof message.id === 'string') {
     const tabId = sender.tab.id
@@ -35,20 +49,18 @@ browser.runtime.onMessage.addListener((message, sender) => {
     return Promise.resolve(true)
   }
   if (message === 'canReveal') {
-    return browser.storage.session.get('intentional').then(state => state.intentional > 0)
+    return serial(async () => !!(await browser.storage.session.get('active')).active && (await balances()).intentional > 0)
   }
   if (message?.type === 'entry') return entry(sender.tab, message.id)
   if (message?.type === 'charge' && ['direct','intentional'].includes(message.bucket)
       && Number.isFinite(message.seconds) && message.seconds > 0) {
-    const write = pending.then(() => charge(message.bucket, message.seconds, message.qualifies === true))
-    pending = write.catch(() => {})
-    return write
+    return serial(() => charge(message.bucket, message.seconds, message.qualifies === true))
   }
 })
 
 async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifies: boolean) {
-  const state = await browser.storage.session.get(null)
-  const left = (state[bucket] ?? (bucket === 'direct' ? 300 : 0)) - seconds
+  const state = await balances()
+  const left = state[bucket] - seconds
   const update: Record<string, number> = { [bucket]: Math.max(0, left) }
   const overrun = bucket + 'Overrun'
   if (left < 0) update[overrun] = (state[overrun] ?? 0) - left
@@ -58,7 +70,7 @@ async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifi
     const next = state.nextWarning ?? interval()
     update.nextWarning = update.views >= next ? update.views + interval() : next
   }
-  await browser.storage.session.set(update)
+  await browser.storage.local.set(update)
 }
 
 async function entry(tab: browser.tabs.Tab, id: string) {
@@ -67,14 +79,15 @@ async function entry(tab: browser.tabs.Tab, id: string) {
   const clicked = hint && hint.id === id
   const opener = tab.id !== undefined && newTabs.has(tab.id) ? tab.openerTabId : undefined
   const parent = opener === undefined ? undefined : await browser.tabs.get(opener).catch(() => undefined)
-  await pending
-  const state = await browser.storage.session.get(['intentional','direct'])
+  const state = await serial(balances)
+  const {active} = await browser.storage.session.get('active')
   const source = parent?.url && URL.canParse(parent.url) ? new URL(parent.url) : undefined
   return {
     replay: clicked ? hint.replay : undefined,
     youtubeOpener: !!clicked || (!!source && onYouTube(source)),
     search: !!(clicked && hint.search) || source?.pathname === '/results',
-    intentional: state.intentional,
-    direct: state.direct ?? 300
+    active: !!active,
+    intentional: active || !state.intentional ? state.intentional : undefined,
+    direct: state.direct
   }
 }
