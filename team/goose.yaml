@@ -1,0 +1,8 @@
+version: 1.0.0
+title: Unscroll duration review
+description: Advisory review of one supplied duration case
+instructions: "Unscroll M1.3. Check duration and accounting edge cases including unavailable metadata and the grace cutoff. Advisory only. Use only the supplied case. No file changes, commands, external tools, Git actions or delegation. Return expected behavior and one counterexample. Report untested claims as hypotheses. Stop if a free model is unavailable."
+extensions: []
+settings:
+  goose_provider: openrouter
+  goose_model: "nvidia/nemotron-3-ultra-550b-a55b:free"
