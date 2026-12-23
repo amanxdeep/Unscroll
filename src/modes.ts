@@ -7,14 +7,24 @@ function resetDue(now: number, previous = 0) {
   return due <= now ? due : previous
 }
 
-async function balances(): Promise<Record<string, number>> {
-  const state = await browser.storage.local.get(null)
-  const due = resetDue(Date.now(), state.due)
-  if (due === state.due) return state
-  const daily = {due, intentional:60, direct:300, views:0, nextWarning:2 + Math.floor(Math.random() * 4),
-    intentionalOverrun:0, directOverrun:0}
-  await browser.storage.local.set(daily)
-  return daily
+async function balances(): Promise<DailyBalances> {
+  const stored = await browser.storage.local.get(null) as Partial<DailyBalances>
+  const now = Date.now()
+  const due = resetDue(now, stored.due)
+  if (due !== stored.due || stored.intentional === undefined || stored.direct === undefined) {
+    const daily: DailyBalances = {due, intentional:stored.limits?.intentional ?? defaultLimits.intentional,
+      direct:stored.limits?.direct ?? defaultLimits.direct, views:0, nextWarning:2 + Math.floor(Math.random()*4),
+      intentionalOverrun:0, directOverrun:0}
+    if (stored.limits) daily.limits = stored.limits
+    if (stored.pendingLimits) daily.pendingLimits = stored.pendingLimits
+    const state = applyDueLimits(daily, now)
+    await browser.storage.local.set(state)
+    return state
+  }
+  const state = stored as DailyBalances
+  const next = applyDueLimits(state, now)
+  if (next !== state) await browser.storage.local.set(next)
+  return next
 }
 
 const idleAlarm = 'restore-strict'

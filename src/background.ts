@@ -32,6 +32,22 @@ function serial<T>(task: () => Promise<T>) {
 browser.runtime.onMessage.addListener((message, sender) => {
   if (sender.url === browser.runtime.getURL('popup.html')) {
     if (message === 'enable') return serial(() => changeMode(true))
+    if (message === 'limits') return serial(async () => {
+      const state = await balances()
+      return {limits:{intentional:limitFor(state,'intentional'),direct:limitFor(state,'direct')},
+        pending:state.pendingLimits ?? {}}
+    })
+    if (message?.type === 'setLimit' && buckets.includes(message.bucket) && typeof message.minutes === 'number')
+      return serial(async () => {
+        const state = changeLimit(await balances(),message.bucket,message.minutes,Date.now())
+        await browser.storage.local.set(state)
+        return true
+      })
+    if (message?.type === 'cancelLimit' && buckets.includes(message.bucket))
+      return serial(async () => {
+        await browser.storage.local.set(cancelLimit(await balances(),message.bucket))
+        return true
+      })
     if (message === 'status') return serial(async () => ({
       active: !!(await browser.storage.session.get('active')).active,
       available: (await balances()).intentional > 0,
@@ -62,7 +78,7 @@ async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifi
   const state = await balances()
   const left = state[bucket] - seconds
   const update: Record<string, number> = { [bucket]: Math.max(0, left) }
-  const overrun = bucket + 'Overrun'
+  const overrun = overrunKey(bucket)
   if (left < 0) update[overrun] = (state[overrun] ?? 0) - left
   if (qualifies && bucket === 'intentional') {
     update.views = (state.views ?? 0) + 1

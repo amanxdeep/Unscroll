@@ -27,6 +27,7 @@
   "background": {
     "scripts": [
       "policy.js",
+      "allowances.js",
       "modes.js",
       "background.js"
     ]
