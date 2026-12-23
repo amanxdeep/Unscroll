@@ -1,4 +1,5 @@
-body { margin: 20px; width: 310px; font: 14px/1.5 system-ui; color: #182720; background: #fafbf8; }
+html { color-scheme: light dark; }
+body { margin: 16px; width: 310px; font: 14px/1.5 system-ui; color: #182720; background: #fafbf8; }
 header { display: flex; align-items: center; justify-content: space-between; font-size: 21px; font-weight: 750; margin-bottom: 16px; }
 strong { font-size: 13px; background: #d8f5e4; color: #125139; padding: 5px 12px; border-radius: 20px; }
 strong.active, #begin { background: #ffe1a6; color: #49300c; }
@@ -10,3 +11,11 @@ button { background: #116342; color: white; font-weight: 650; border: none; curs
 button:disabled { background: #e4eae6; color: #47564d; cursor: default; }
 :focus-visible { outline: 3px solid #1778b9; outline-offset: 2px; }
 p:empty { display: none; }
+
+[hidden] { display: none !important; }
+@media (prefers-color-scheme: dark) {
+  body { background: #19241f; color: #f0f6f1; }
+  #phrase { background: #27352e; color: #fff; }
+  button:disabled { background: #34423a; color: #d0ddd4; }
+  :focus-visible { outline-color: #90caff; }
+}
