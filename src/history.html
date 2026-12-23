@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unscroll activity history</title>
+<link rel="stylesheet" href="settings.css">
+<main>
+  <h1>Shorts activity history</h1>
+  <p>Only normal-window Shorts are included. Regular videos and private-window history are excluded. Shared daily allowance consumption can therefore differ from these totals.</p>
+  <p><a href="settings.html">Back to settings</a></p>
+  <section aria-labelledby="summary">
+    <h2 id="summary">Summary</h2>
+    <dl id="summaries"></dl>
+  </section>
+  <section aria-labelledby="days">
+    <h2 id="days">Daily records</h2>
+    <ol id="daily"></ol>
+    <button id="older" hidden>Show older days</button>
+  </section>
+  <section aria-labelledby="delete">
+    <h2 id="delete">Clear activity history</h2>
+    <p>This does not restore daily allowances, change limit settings, cancel pending increases or change warning counts.</p>
+    <button id="begin-clear">Clear history…</button>
+    <form id="clear-form" hidden>
+      <p id="clear-wait" role="status"></p>
+      <label for="clear-phrase">Type DELETE MY HISTORY</label>
+      <input id="clear-phrase" autocomplete="off" disabled>
+      <label><input id="clear-confirm" type="checkbox" disabled> I understand these records cannot be restored.</label>
+      <button id="clear-final" disabled>Delete history</button>
+      <button id="clear-cancel" type="button">Cancel</button>
+    </form>
+    <p id="history-status" role="status"></p>
+  </section>
+</main>
+<script src="history.js"></script>
+</html>

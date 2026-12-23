@@ -95,7 +95,7 @@ async function run() {
       }
 
       await install(origin, true)
-      let state = await lab({ settings: { direct: 60, intentional: 60, autoplay: false } })
+      let state = await lab({ settings: { direct: 60, intentional: 60, nextWarning: 5, autoplay: false } })
       assert.equal(state.allowed, true)
       assert.equal(state.badge, '')
       await driver.switchTo().newWindow('tab')
@@ -172,7 +172,8 @@ async function run() {
       assert.equal(state.local.intentional, 0)
       assert.equal(state.local.views, 3)
       assert.equal(state.session.active, false)
-      assert.deepEqual(Object.keys(state.local).sort(), ['direct','directOverrun','due','intentional','intentionalOverrun','nextWarning','views'])
+      assert.ok(state.local.history, 'Normal-window viewing creates history')
+      assert.doesNotMatch(JSON.stringify(state.local.history), /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//)
       assert.doesNotMatch(JSON.stringify(state.session), /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//)
       console.log('PASS both limits and Intentional views are shared; private activity leaves no stored identifiers or history')
     })

@@ -46,7 +46,8 @@ async function profile(autoplay, run) {
             if (msg.lab.expire) browser.alarms.create(idleAlarm, {when:Date.now()+100})
             if (settings) {
               await serial(balances)
-              const {direct,intentional} = settings
+              const {direct,intentional,nextWarning} = settings
+              if (nextWarning !== undefined) await browser.storage.local.set({nextWarning})
               if (direct !== undefined) await browser.storage.local.set({direct})
               if (intentional !== undefined) {
                 await browser.storage.local.set({intentional})

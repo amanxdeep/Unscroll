@@ -11,10 +11,11 @@ function setup() {
       remove:async key=>{delete data[key]}}
   }
   const local = storage({}), session = storage({active:true})
-  const tabs = new Map([[1,{id:1,active:true,windowId:1}], [2,{id:2,active:true,windowId:2,incognito:true}]])
+  const tabs = new Map([[1,{id:1,active:true,windowId:1,incognito:false}], [2,{id:2,active:true,windowId:2,incognito:true}]])
   let focused = 1, finalTotal = 0, failPause = false, time = Date.now()
   const alarms = new Map()
   const alarmEvents = []
+  const messages=[]
   class Clock extends Date {static now(){return time}}
   const event = () => ({addListener(){}})
   const browser = {
@@ -28,16 +29,16 @@ function setup() {
       }},
     windows:{onFocusChanged:event(),get:async id=>({focused:id===focused}),getLastFocused:async()=>({id:focused,focused:true})},
     alarms:{onAlarm:{addListener:fn=>alarmEvents.push(fn)},create:(name,options)=>alarms.set(name,{...options,scheduledTime:options.when}),clear:async name=>alarms.delete(name),get:async name=>alarms.get(name)},
-    runtime:{onMessage:event(),getManifest:()=>({host_permissions:['https://www.youtube.com/*']})},
+    runtime:{onMessage:{addListener:fn=>messages.push(fn)},getURL:path=>'moz-extension://fixture/'+path,getManifest:()=>({host_permissions:['https://www.youtube.com/*']})},
     extension:{isAllowedIncognitoAccess:async()=>true},
     action:{setBadgeText:async()=>{},setTitle:async()=>{}}
   }
-  const source=['policy','allowances','modes','playback','warnings','warning-session','background']
+  const source=['policy','allowances','history-data','modes','playback','warnings','warning-session','background']
     .map(name=>readFileSync('dist/'+name+'.js','utf8')).join('\n')
   const api=runInNewContext(source+'\n;({claimPlayback,acceptReceipt,enforceForeground,balances,serial,continueViewing,projection})',
     {browser,console,URL,setTimeout,Date:Clock})
-  const claim=(tab,token,bucket='direct',total=0,resume=false)=>
-    api.serial(()=>api.claimPlayback(tab,{token,bucket,total,resume,duration:1}))
+  const claim=(tab,token,bucket='direct',total=0,resume=false,id='fixture-video')=>
+    api.serial(()=>api.claimPlayback(tab,{token,bucket,total,resume,duration:1,id}))
   const receipt=(tab,token,total,release=false)=>
     api.serial(()=>api.acceptReceipt(tab,{token,total},release))
   return {claim,receipt,local:local.data,session:session.data,
@@ -45,7 +46,8 @@ function setup() {
     enforce:()=>api.serial(api.enforceForeground),
     advance:ms=>{time+=ms}, continue:(id,token)=>api.serial(()=>api.continueViewing(id,token)),
     fire:async name=>{for(const fn of alarmEvents) fn({name});await api.serial(async()=>{})},
-    project:api.projection}
+    project:api.projection, balances:()=>api.serial(api.balances),
+    send:(msg,page='history.html')=>messages[0](msg,{url:'moz-extension://fixture/'+page})}
 }
 test('F07 only focused tab can claim; pause receipt settles before another claim',async()=>{
   const a=setup()
@@ -146,4 +148,67 @@ test('F13 projection computes annual cost from unrounded seconds',()=>{
   assert.equal(p.hypothetical,347)
   assert.equal(p.daily,'2 hours 53 minutes')
   assert.equal(p.yearly,'43 days 23 hours 27 minutes')
+})
+
+test('F14 unique normal-window views are deduplicated by day across allowances',async()=>{
+  const a=setup()
+  await a.claim(1,'a','direct',0,false,'same')
+  await a.receipt(1,'a',2,true)
+  await a.claim(1,'b','direct',0,false,'same')
+  await a.receipt(1,'b',2,true)
+  let h=await a.send('history')
+  assert.equal(h.day.unique,0)
+  assert.equal(h.day.direct,4)
+  await a.claim(1,'c','direct',0,false,'same')
+  await a.receipt(1,'c',3,true)
+  await a.claim(1,'d','intentional',0,false,'same')
+  await a.receipt(1,'d',3,true)
+  h=await a.send('history')
+  assert.equal(h.day.unique,1)
+  assert.equal(h.day.direct,7)
+  assert.equal(h.day.intentional,3)
+  assert.equal(h.rows.length,1)
+})
+test('P02 private viewing charges shared balances without identifiers or history',async()=>{
+  const a=setup()
+  await a.claim(1,'normal','direct',0,false,'normal-fixture')
+  await a.receipt(1,'normal',3,true)
+  a.focus(2)
+  await a.claim(2,'private','intentional',0,false,'secret-private-video')
+  await a.receipt(2,'private',3)
+  assert.equal(a.local.intentional,57)
+  assert.equal(a.local.views,1)
+  assert.doesNotMatch(JSON.stringify(a.local),/secret-private-video/)
+  assert.doesNotMatch(JSON.stringify(a.session),/secret-private-video/)
+  const h=await a.send('history')
+  assert.equal(h.day.intentional,0)
+  assert.equal(h.day.direct,3)
+  assert.equal(h.day.unique,1)
+})
+test('F16 clearing history requires wait, exact phrase and final confirmation',async()=>{
+  const a=setup()
+  await a.claim(1,'normal','intentional',0,false,'normal-fixture')
+  await a.receipt(1,'normal',3,true)
+  await a.send({type:'setLimit',bucket:'intentional',minutes:5},'settings.html')
+  const before=JSON.stringify(Object.fromEntries(Object.entries(a.local).filter(([k])=>k!=='history')))
+  await a.send('prepareClear')
+  assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:true}),false)
+  a.advance(30000)
+  assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:false}),false)
+  assert.equal(await a.send({type:'clearHistory',phrase:'DELETE MY HISTORY',confirm:true}),true)
+  assert.equal(a.local.history,undefined)
+  assert.equal(JSON.stringify(a.local),before)
+})
+test('F15 reset preserves old history but unique count can qualify on new day',async()=>{
+  const a=setup()
+  await a.claim(1,'old','direct',0,false,'repeat')
+  await a.receipt(1,'old',3,true)
+  a.advance(25*3600000)
+  await a.balances()
+  await a.claim(1,'new','direct',0,false,'repeat')
+  await a.receipt(1,'new',3,true)
+  const h=await a.send('history')
+  assert.equal(h.rows.length,2)
+  assert.equal(h.day.unique,1)
+  assert.equal(h.rows.reduce((n,d)=>n+d.unique,0),2)
 })

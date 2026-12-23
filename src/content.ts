@@ -336,7 +336,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       const before = revision
       const playToken = resume && token && meter ? token : crypto.randomUUID()
       pendingToken = playToken
-      const claim = await browser.runtime.sendMessage({type:'claim', token:playToken,
+      const claim = await browser.runtime.sendMessage({type:'claim', token:playToken, id,
         bucket:fromYouTube ? 'intentional' : 'direct', duration:video.duration,
         resume:resume && !!meter, total:resume && meter ? meter.total : 0}).catch(() => undefined)
       if (before !== revision || signal.aborted || document.hidden || !video.isConnected) {

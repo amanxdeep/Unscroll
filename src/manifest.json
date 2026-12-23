@@ -28,6 +28,7 @@
     "scripts": [
       "policy.js",
       "allowances.js",
+      "history-data.js",
       "modes.js",
       "playback.js",
       "warnings.js",

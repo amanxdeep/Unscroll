@@ -1,10 +1,10 @@
 // An opaque session lease coordinates normal and private tabs. It never contains
 // a URL, video id, title, or history. Serialize claims, receipts and revocation.
 type PlaybackLease = {
-  tab: number, token: string, bucket: Allowance, due: number, total: number, qualified: boolean
+  tab: number, token: string, bucket: Allowance, due: number, total: number, qualified: boolean, normal?: boolean, videoId?: string
 }
 type Receipt = {token: string, total: number}
-type Claim = {token: string, bucket: Allowance, duration: number, resume: boolean, total: number}
+type Claim = {token: string, bucket: Allowance, duration: number, resume: boolean, total: number, id?: string}
 async function getLease(): Promise<PlaybackLease | undefined> {
   return (await browser.storage.session.get('playbackLease')).playbackLease
 }
@@ -26,7 +26,7 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
   if (delta <= 0) return {ok:true,remaining:state[lease.bucket]-state[overrunKey(lease.bucket)]}
   if (delta > 0) {
     const qualifies = receipt.total >= 3 && !lease.qualified
-    const warningCount = await charge(lease.bucket, delta, qualifies, state)
+    const warningCount = await charge(lease.bucket, delta, qualifies, state, lease)
     lease.total = receipt.total
     lease.qualified ||= qualifies
     await browser.storage.session.set({playbackLease:lease})
@@ -81,8 +81,12 @@ async function claimPlayback(tab: number, request: Claim) {
   if (!request.resume && gate(remaining,request.duration) !== 'allow')
     return {ok:false,reason:'too-long'}
   if (!sameDay) {
+    // Incognito must positively be known false before retaining an identifier.
+    const source = await browser.tabs.get(tab).catch(()=>undefined)
+    const normal = source?.incognito === false
     owner = {tab,token:request.token,bucket:request.bucket,due:state.due,
-      total:request.total,qualified:request.total >= 3}
+      total:request.total,qualified:request.total >= 3,normal}
+    if (normal && typeof request.id === 'string' && /^[\w-]+$/.test(request.id)) owner.videoId=request.id
     await browser.storage.session.set({playbackLease:owner})
   }
   return {ok:true, remaining:remainingWithGrace}

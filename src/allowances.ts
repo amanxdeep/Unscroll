@@ -6,6 +6,7 @@ type DailyBalances = {
   intentionalOverrun: number, directOverrun: number,
   limits?: Partial<Record<Allowance, number>>,
   pendingLimits?: Partial<Record<Allowance, PendingLimit>>
+  history?: ActivityDays
 }
 const choices: Record<Allowance, readonly number[]> = {
   intentional: [1,2,3,4,5,10,15,20,25,30],
