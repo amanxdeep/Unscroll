@@ -1,0 +1,1 @@
+{"name":"unscroll","version":"0.1.0","private":true,"scripts":{"build":"tsc && node build.cjs","test":"npm run build && node --test tests/*.test.cjs","test:firefox":"npm run build && node tests/firefox.cjs"},"devDependencies":{"@types/firefox-webext-browser":"^143.0.1","selenium-webdriver":"^4.51.0","typescript":"5.9"}}

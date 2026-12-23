@@ -2,14 +2,14 @@
 
 [Agent guide](../AGENTS.md) · Read the current log only unless the task requires another file.
 
-**Next up** — [M1 Firefox prototype](M1-firefox-prototype.md). Start with the first three [prototype tests](../M1-test-plan.md).
+**In progress** — [M1 Firefox prototype](M1-firefox-prototype.md). Continue the [prototype tests](../M1-test-plan.md) from the M1 verification table.
 
 #reference · The [PRD](../PRD.md) and [SRS](../Unscroll-SRS/README.md) define the requirements. These logs track execution. The individual plans expand the grouped PRD milestones and can change as evidence comes in.
 
 | Milestone | Status | Reading |
 | --- | --- | --- |
 | [M0 · Requirements baseline](M0-baseline.md) | #done | #archive |
-| [M1 · Firefox prototype](M1-firefox-prototype.md) | #planned | #current |
+| [M1 · Firefox prototype](M1-firefox-prototype.md) | #in-progress | #current |
 | [M2 · Shorts blocking and isolation](M2-blocking.md) | #planned | #later |
 | [M3 · Strict and Intentional modes](M3-modes.md) | #planned | #later |
 | [M4 · Daily limits and playback](M4-accounting.md) | #planned | #later |

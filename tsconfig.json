@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "none", "strict": true, "noEmitOnError": true,
+    "outDir": "dist", "types": ["firefox-webext-browser"], "skipLibCheck": true
+  },
+  "include": ["src/*.ts"]
+}

@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Unscroll · M1 experiment",
+  "version": "0.1.0",
+  "description": "Firefox test build for single-Short playback. No persistent daily limit.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "unscroll-m1@unscroll.invalid",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://youtu.be/*"
+  ],
+  "background": {
+    "scripts": [
+      "policy.js",
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://youtu.be/*"
+      ],
+      "run_at": "document_start",
+      "js": [
+        "policy.js",
+        "selectors.js",
+        "content.js"
+      ],
+      "css": [
+        "gate.css"
+      ]
+    }
+  ]
+}
