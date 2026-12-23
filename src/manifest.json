@@ -30,6 +30,8 @@
       "allowances.js",
       "modes.js",
       "playback.js",
+      "warnings.js",
+      "warning-session.js",
       "background.js"
     ]
   },
@@ -46,6 +48,7 @@
         "policy.js",
         "selectors.js",
         "meter.js",
+        "warnings.js",
         "content.js"
       ],
       "css": [

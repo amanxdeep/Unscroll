@@ -23,9 +23,12 @@ let searchSource = false
 // Keep reveal state scoped to this document and this exact search query.
 let query: string | null = null
 let searchVersion = 0
+let viewingWarningHandler: ((message: ViewingWarningMessage) => void) | undefined
+interface ViewingWarningMessage {type:string, token:string, count:number, openedAt:number}
 let leasePauseHandler: ((message: {type:string,token:string}) => Promise<unknown> | undefined) | undefined
 browser.runtime.onMessage.addListener(message => {
   if (message?.type === 'pauseLease') return leasePauseHandler?.(message) ?? Promise.resolve(false)
+  if (message?.type === 'viewingWarning') {viewingWarningHandler?.(message); return}
   if (message?.type !== 'mode') return
   query = null
   syncSearch()
@@ -33,7 +36,8 @@ browser.runtime.onMessage.addListener(message => {
 const reveal = document.createElement('button')
 reveal.id = 'unscroll-reveal'
 reveal.type = 'button'
-reveal.onclick = () => {
+reveal.onclick = event => {
+  if (!event.isTrusted) return
   const visible = document.documentElement.toggleAttribute('data-unscroll-reveal')
   reveal.textContent = visible ? 'Hide Shorts' : 'Show Shorts'
   reveal.setAttribute('aria-pressed', String(visible))
@@ -124,6 +128,8 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   let token: string | undefined
   let starting = false
   let pendingToken: string | undefined
+  let warningOpen = false
+  let continueTimer: number | undefined
   let timer: number | undefined
   let warned = false
   const warning = document.createElement('div')
@@ -146,7 +152,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   function button(text: string, action: () => void) {
     const b = document.createElement('button')
     b.textContent = text
-    b.onclick = action
+    b.onclick = event => {if(event.isTrusted) action()}
     return b
   }
   const exit = button('Return to Strict Mode', () => {
@@ -155,7 +161,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   })
   exit.id = 'unscroll-exit'
   function placeExit() {
-    if (!settings?.active || signal.aborted) return exit.remove()
+    if (!settings?.active || signal.aborted || warningOpen) return exit.remove()
     const host = dialog.open ? dialog : document.fullscreenElement ?? document.body
     if (host && exit.parentElement !== host) host.append(exit)
   }
@@ -168,6 +174,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (!fromYouTube && selected.source !== 'intentional') return
     revision++
     if (!message.active) {
+      closeViewingWarning()
       settle(true,true)
       if (allowed) hold(allowed)
       allowed = null
@@ -188,13 +195,14 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     }
   }
   function show(text: string, label?: string, run?: () => void) {
-    if (!document.body || signal.aborted) return
+    if (!document.body || signal.aborted || (warningOpen && text !== exhausted)) return
+    if (warningOpen) closeViewingWarning()
     // Repeated media events should not detach the focused consent button.
     if (dialog.open && dialog.firstElementChild?.textContent === text) {
       const last = dialog.lastElementChild === exit ? exit.previousElementSibling : dialog.lastElementChild
       if (!run) return
       if (last instanceof HTMLButtonElement && last.textContent === label) {
-        last.onclick = run
+        last.onclick = event => {if(event.isTrusted) run()}
         return
       }
     }
@@ -252,6 +260,51 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   }
   leasePauseHandler = pauseForLease
 
+  function closeViewingWarning() {
+    warningOpen = false
+    clearTimeout(continueTimer)
+    dialog.removeAttribute('data-view-warning')
+  }
+  function interruptViewing(message: ViewingWarningMessage) {
+    if (signal.aborted || token !== message.token || !fromYouTube || warningOpen || !settings?.active) return
+    const video = allowed ?? document.querySelector<HTMLVideoElement>(selectors.player) ?? document.querySelector('video')
+    if (!video || !meter || meter.remaining <= -30 || !document.body) return
+    revision++
+    settle()
+    allowed = null
+    hold(video)
+    warningOpen = true
+    dialog.setAttribute('data-view-warning','')
+    const headline = document.createElement('h2')
+    headline.textContent = 'Take a moment'
+    const explanation = document.createElement('p')
+    const hypothetical = projection(message.count)
+    explanation.textContent = `You have chosen ${message.count} Intentional views today. Imagine unrestricted viewing of ${hypothetical.hypothetical} Shorts per day at 30 seconds each.`
+    const cost = document.createElement('p')
+    cost.className = 'unscroll-projection'
+    cost.textContent = `Hypothetically: ${hypothetical.daily} a day, or ${hypothetical.yearly} a year. This is not your actual usage or a prediction.`
+    const leave = button('Return to Strict Mode',() => {void browser.runtime.sendMessage('strict')})
+    const resume = button('Continue watching',async () => {
+      if (!warningOpen || !token) return
+      resume.disabled = true
+      const ok = await browser.runtime.sendMessage({type:'continueWarning',token}).catch(()=>false)
+      if (!ok || !warningOpen || signal.aborted) {if(warningOpen) resume.disabled=false;return}
+      closeViewingWarning()
+      if (video.ended) endScreen(()=>start(video))
+      else void start(video,true)
+    })
+    resume.className = 'unscroll-continue'
+    resume.disabled = true
+    dialog.replaceChildren(headline,explanation,cost,leave,resume)
+    exit.remove()
+    const host = document.fullscreenElement ?? document.body
+    if (!dialog.open && dialog.parentElement !== host) host.append(dialog)
+    if (!dialog.open) dialog.showModal()
+    leave.focus()
+    continueTimer = window.setTimeout(()=> {if(warningOpen) resume.disabled=false},Math.max(0,message.openedAt+5000-Date.now()))
+  }
+  viewingWarningHandler = interruptViewing
+
   function playing() {
     if (!allowed || allowed.paused || !meter || signal.aborted) return
     if (document.hidden || allowed.seeking || allowed.readyState < 3) {
@@ -277,7 +330,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   }
 
   async function start(video: HTMLVideoElement, resume = false) {
-    if (starting || signal.aborted || document.hidden || !video.isConnected) return
+    if (starting || warningOpen || signal.aborted || document.hidden || !video.isConnected) return
     starting = true
     try {
       const before = revision
@@ -293,6 +346,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       if (!claim?.ok) {
         if (claim?.reason === 'stop') return show(exhausted)
         if (claim?.reason === 'mode') return show('Intentional Mode required')
+        if (claim?.reason === 'warning') return show('Respond to the viewing warning in the other tab before continuing', 'Play', () => start(video,resume))
         if (claim?.reason === 'too-long') return show('This Short is too long for today’s limit.')
         return show('Playback paused','Play',() => start(video,resume))
       }
@@ -430,6 +484,8 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   signal.addEventListener('abort', () => {
     browser.runtime.onMessage.removeListener(modeChanged)
     if (leasePauseHandler === pauseForLease) leasePauseHandler = undefined
+    if (viewingWarningHandler === interruptViewing) viewingWarningHandler = undefined
+    closeViewingWarning()
     exit.remove()
     settle(true,true)
     finish()

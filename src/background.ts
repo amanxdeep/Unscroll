@@ -73,6 +73,8 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (sender.tab.id !== undefined && (sender.frameId === undefined || sender.frameId === 0)) {
     const tab = sender.tab.id
     if (message?.type === 'claim') return serial(() => claimPlayback(tab,message))
+    if (message?.type === 'continueWarning' && typeof message.token === 'string')
+      return serial(() => continueViewing(tab,message.token))
     const release = message?.type === 'release'
     if ((message?.type === 'receipt' || release) && validReceipt(message))
       return serial(() => acceptReceipt(tab,message,release))
@@ -84,13 +86,18 @@ async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifi
   const update: Record<string, number> = { [bucket]: Math.max(0, left) }
   const overrun = overrunKey(bucket)
   if (left < 0) update[overrun] = (state[overrun] ?? 0) - left
+  let warningCount: number | undefined
   if (qualifies && bucket === 'intentional') {
     update.views = (state.views ?? 0) + 1
     const interval = () => 2 + Math.floor(Math.random() * 4)
     const next = state.nextWarning ?? interval()
-    update.nextWarning = update.views >= next ? update.views + interval() : next
+    if (update.views >= next) {
+      warningCount = update.views
+      update.nextWarning = update.views + interval()
+    } else update.nextWarning = next
   }
   await browser.storage.local.set(update)
+  return warningCount
 }
 
 async function entry(tab: browser.tabs.Tab, id: string) {

@@ -81,3 +81,11 @@ yt-tab-shape[tab-title="Shorts" i],
   white-space: nowrap;
   cursor: pointer;
 }
+
+#unscroll-gate[data-view-warning]::backdrop { background: rgb(8 14 22 / 70%); }
+#unscroll-gate[data-view-warning] .unscroll-projection { color: #c32636; font-weight: 700; }
+@media (prefers-color-scheme: dark) {
+  #unscroll-gate[data-view-warning] .unscroll-projection { color: #ff9da7; }
+}
+#unscroll-gate .unscroll-continue { display:block; margin-top:.75rem; border:0; background:transparent; color:LinkText; text-decoration:underline; padding:.5rem; font-size:.9rem; }
+#unscroll-gate .unscroll-continue:disabled { color:GrayText; cursor:default; text-decoration:none; }

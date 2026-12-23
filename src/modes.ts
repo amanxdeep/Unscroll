@@ -35,6 +35,7 @@ async function changeMode(enabled: boolean) {
   const {intentional} = await balances()
   const active = enabled && intentional > 0 && tabs.length > 0
   await browser.storage.session.set({active})
+  if (!active) await clearViewingWarning()
   await browser.alarms.clear(idleAlarm)
   for (const tab of tabs) {
     if (tab.id !== undefined) void browser.tabs.sendMessage(tab.id, {type:'mode', active, intentional}).catch(() => {})

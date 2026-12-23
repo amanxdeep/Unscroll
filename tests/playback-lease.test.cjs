@@ -12,33 +12,40 @@ function setup() {
   }
   const local = storage({}), session = storage({active:true})
   const tabs = new Map([[1,{id:1,active:true,windowId:1}], [2,{id:2,active:true,windowId:2,incognito:true}]])
-  let focused = 1, finalTotal = 0, failPause = false
+  let focused = 1, finalTotal = 0, failPause = false, time = Date.now()
+  const alarms = new Map()
+  const alarmEvents = []
+  class Clock extends Date {static now(){return time}}
   const event = () => ({addListener(){}})
   const browser = {
     storage:{local,session},
     tabs:{onCreated:event(),onUpdated:event(),onRemoved:event(),onActivated:event(),
+      query:async()=>[...tabs.values()],
       get:async id=>{if(!tabs.has(id)) throw Error('closed');return tabs.get(id)},
       sendMessage:async(id,message)=>{
         if(failPause) throw Error('no response')
-        return {token:message.token,total:finalTotal}
+        return message.type==='pauseLease'?{token:message.token,total:finalTotal}:undefined
       }},
-    windows:{onFocusChanged:event(),get:async id=>({focused:id===focused})},
-    alarms:{onAlarm:event()},
-    runtime:{onMessage:event()},
+    windows:{onFocusChanged:event(),get:async id=>({focused:id===focused}),getLastFocused:async()=>({id:focused,focused:true})},
+    alarms:{onAlarm:{addListener:fn=>alarmEvents.push(fn)},create:(name,options)=>alarms.set(name,{...options,scheduledTime:options.when}),clear:async name=>alarms.delete(name),get:async name=>alarms.get(name)},
+    runtime:{onMessage:event(),getManifest:()=>({host_permissions:['https://www.youtube.com/*']})},
     extension:{isAllowedIncognitoAccess:async()=>true},
     action:{setBadgeText:async()=>{},setTitle:async()=>{}}
   }
-  const source=['policy','allowances','modes','playback','background']
+  const source=['policy','allowances','modes','playback','warnings','warning-session','background']
     .map(name=>readFileSync('dist/'+name+'.js','utf8')).join('\n')
-  const api=runInNewContext(source+'\n;({claimPlayback,acceptReceipt,enforceForeground,balances,serial})',
-    {browser,console,URL,setTimeout})
+  const api=runInNewContext(source+'\n;({claimPlayback,acceptReceipt,enforceForeground,balances,serial,continueViewing,projection})',
+    {browser,console,URL,setTimeout,Date:Clock})
   const claim=(tab,token,bucket='direct',total=0,resume=false)=>
     api.serial(()=>api.claimPlayback(tab,{token,bucket,total,resume,duration:1}))
   const receipt=(tab,token,total,release=false)=>
     api.serial(()=>api.acceptReceipt(tab,{token,total},release))
   return {claim,receipt,local:local.data,session:session.data,
     focus:id=>{focused=id},pauseTotal:t=>{finalTotal=t},blockPause:()=>{failPause=true},
-    enforce:()=>api.serial(api.enforceForeground)}
+    enforce:()=>api.serial(api.enforceForeground),
+    advance:ms=>{time+=ms}, continue:(id,token)=>api.serial(()=>api.continueViewing(id,token)),
+    fire:async name=>{for(const fn of alarmEvents) fn({name});await api.serial(async()=>{})},
+    project:api.projection}
 }
 test('F07 only focused tab can claim; pause receipt settles before another claim',async()=>{
   const a=setup()
@@ -96,4 +103,47 @@ test('F07 focus loss settles playback without resetting its grace or count',asyn
   a.focus(1);assert.equal((await a.claim(1,'one','intentional',3,true)).remaining,57)
   await a.receipt(1,'one',5)
   assert.equal(a.local.views,1)
+})
+
+test('F11 warning interval counts Intentional replays; direct receipt is exempt', async()=>{
+  const a=setup()
+  await a.claim(1,'intent','intentional')
+  a.local.nextWarning=2
+  await a.receipt(1,'intent',3,true)
+  await a.claim(1,'direct','direct')
+  await a.receipt(1,'direct',3,true)
+  assert.equal(a.local.views,1)
+  await a.claim(1,'replay','intentional')
+  await a.receipt(1,'replay',3)
+  assert.equal(a.local.views,2)
+  assert.ok(a.local.nextWarning>=4 && a.local.nextWarning<=7)
+  assert.equal(a.session.viewingWarning.count,2)
+  assert.equal(await a.continue(1,'replay'),false)
+  a.advance(4999)
+  assert.equal(await a.continue(1,'replay'),false)
+  a.advance(1)
+  assert.equal(await a.continue(1,'replay'),true)
+  assert.equal(a.session.viewingWarning,undefined)
+  await a.receipt(1,'replay',5)
+  assert.equal(a.local.views,2)
+})
+test('F12 ignored warning restores Strict on background alarm while retaining usage',async()=>{
+  const a=setup()
+  await a.claim(1,'one','intentional')
+  a.local.views=1; a.local.nextWarning=2
+  await a.receipt(1,'one',3)
+  assert.equal(a.session.active,true)
+  a.advance(30000)
+  await a.fire('viewing-warning-timeout')
+  assert.equal(a.session.active,false)
+  assert.equal(a.local.intentional,57)
+  assert.equal(a.local.views,2)
+})
+test('F13 projection computes annual cost from unrounded seconds',()=>{
+  const a=setup()
+  let draws=[0.999999,46/99]
+  const p=a.project(3,()=>draws.shift())
+  assert.equal(p.hypothetical,347)
+  assert.equal(p.daily,'2 hours 53 minutes')
+  assert.equal(p.yearly,'43 days 23 hours 27 minutes')
 })

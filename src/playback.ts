@@ -26,10 +26,11 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
   if (delta <= 0) return {ok:true,remaining:state[lease.bucket]-state[overrunKey(lease.bucket)]}
   if (delta > 0) {
     const qualifies = receipt.total >= 3 && !lease.qualified
-    await charge(lease.bucket, delta, qualifies, state)
+    const warningCount = await charge(lease.bucket, delta, qualifies, state)
     lease.total = receipt.total
     lease.qualified ||= qualifies
     await browser.storage.session.set({playbackLease:lease})
+    if (warningCount !== undefined) await openViewingWarning(lease, warningCount)
   }
   const updated = await balances()
   return {ok:true,remaining:updated[lease.bucket]-updated[overrunKey(lease.bucket)]}
@@ -58,6 +59,7 @@ async function pauseLease(lease: PlaybackLease) {
 async function claimPlayback(tab: number, request: Claim) {
   if (!validReceipt(request) || !buckets.includes(request.bucket) || !await foreground(tab))
     return {ok:false,reason:'focus'}
+  if (request.bucket === 'intentional' && await getViewingWarning()) return {ok:false,reason:'warning'}
   let owner = await getLease()
   const same = owner?.tab === tab && owner?.token === request.token && owner?.bucket === request.bucket
   if (owner && !same) {
@@ -70,6 +72,7 @@ async function claimPlayback(tab: number, request: Claim) {
   const state = await balances()
   if (request.bucket === 'intentional' && !(await browser.storage.session.get('active')).active)
     return {ok:false,reason:'mode'}
+  if (request.bucket === 'intentional' && await getViewingWarning()) return {ok:false,reason:'warning'}
   const remaining = state[request.bucket]
   const sameDay = same && owner?.due === state.due
   const remainingWithGrace = remaining - state[overrunKey(request.bucket)]
