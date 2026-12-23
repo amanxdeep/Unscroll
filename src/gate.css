@@ -21,3 +21,17 @@
 #unscroll-gate button:first-of-type { background: #116342; color: white; }
 #unscroll-gate button:focus-visible { outline: 3px solid #31bc8a; outline-offset: 3px; }
 html:has(#unscroll-gate) :is(#navigation-button-up, #navigation-button-down) { display: none !important; }
+
+#unscroll-warning {
+  position: fixed;
+  z-index: 2147483647;
+  bottom: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #17221f;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 8px;
+  font: 16px system-ui, sans-serif;
+  pointer-events: none;
+}

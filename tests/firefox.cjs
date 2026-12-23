@@ -1,11 +1,8 @@
-// Run against a temporary extension copy and an isolated, headless Firefox profile.
-const fs = require('node:fs')
-const path = require('node:path')
-const os = require('node:os')
+// Firefox's real autoplay policy and navigation, against a loopback fixture.
 const http = require('node:http')
 const assert = require('node:assert/strict')
-const { Builder, By } = require('selenium-webdriver')
-const firefox = require('selenium-webdriver/firefox')
+const { By } = require('selenium-webdriver')
+const profile = require('./profile.cjs')
 
 function silence(seconds) {
   const bytes = 8000 * seconds
@@ -28,84 +25,258 @@ function silence(seconds) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   if (url.pathname === '/media') {
-    const data = silence(url.searchParams.has('long') ? 91 : 90)
+    const data = silence(url.searchParams.has('long') ? 91 : Number(url.searchParams.get('duration') ?? 90))
     res.writeHead(200, {'Content-Type':'audio/wav','Content-Length':data.length})
     return res.end(data)
   }
+  if (url.pathname === '/redirect') {
+    const proof = url.searchParams.has('proof') ? '&proof' : ''
+    res.writeHead(302, {Location: '/watch?v=a&duration=8' + proof})
+    return res.end()
+  }
   res.setHeader('Content-Type','text/html; charset=utf-8')
+  const media = url.pathname.startsWith('/shorts') || url.pathname === '/watch'
+  const link = '/shorts/a?duration=8'
   res.end(`<!doctype html><meta charset="utf-8">
     ${url.searchParams.has('proof') ? '<link rel="canonical" href="/shorts/a">' : ''}
-    <a href="/shorts/a" target="_blank">New tab</a>
-    <a href="/shorts/a">Same tab</a>
-    <video autoplay controls src="/media${url.search}"></video>
-    <script>window.starts=0;document.querySelector('video').onplaying=()=>window.starts++</script>`)
+    <a href="${link}" target="_blank">New tab</a>
+    <a href="${link}">Same tab</a>
+    <a href="${link}" rel="noreferrer">No referrer</a>
+    <a href="${link}" rel="noreferrer" target="_blank">New tab no referrer</a>
+    <a href="/watch?v=b" target="_blank" rel="opener">Open regular video</a>
+    ${media ? `<video autoplay controls src="/media${url.search}"></video>` : ''}
+    <script>
+      window.starts = 0
+      window.advances = 0
+      const video = document.querySelector('video')
+      if (video) {
+        // A seek can fire playing again without a new play request.
+        video.onplay = () => { if (!video.paused) window.starts++ }
+        if (new URLSearchParams(location.search).has('list')) {
+          video.onended = () => {
+            history.pushState({}, '', '/watch?v=next&list=course')
+            document.dispatchEvent(new Event('yt-navigate-finish'))
+            video.src = '/media?duration=8'
+            window.advances++
+          }
+        }
+      }
+    </script>`)
 })
 
+const watch = 'Watch this one Short?'
+const play = 'Play this Short?'
+const paused = 'Playback paused'
+const blocked = 'Intentional Mode required'
+const end = 'End of Short'
+
+async function run(origin, pref) {
+  await profile(pref, async ({driver, page, install, lab}) => {
+    await install(origin, false)
+    const visit = route => driver.get(origin + route)
+    const js = script => driver.executeScript('return ' + script)
+    const title = () => js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
+    async function prompt(expected, starts = 0) {
+      await driver.wait(async () => (await title()) === expected, 8000, 'Expected ' + expected).catch(async err => {
+        console.error('Got',await title(),await driver.getCurrentUrl(),await js('document.referrer'))
+        throw err
+      })
+      assert.deepEqual(await js('[document.querySelector("video").paused,window.starts]'), [true, starts])
+      if (!starts) assert.equal(await js('document.querySelector("video").muted'), true)
+    }
+    const click = label => driver.findElement(By.xpath('//button[text()="' + label + '"]')).click()
+    const link = label => driver.findElement(By.linkText(label)).click()
+    const playing = (starts = 1) => driver.wait(() => js(`window.starts === ${starts} && !document.querySelector("video").paused && !document.querySelector("video").muted`), 6000, 'Expected playback')
+    const noGate = () => js('!document.querySelector("#unscroll-gate")')
+    const seekEnd = () => driver.executeScript('document.querySelector("video").currentTime=document.querySelector("video").duration-.05')
+    const numbers = ({session}) => [session.direct, session.intentional]
+    async function settings(values = {}) {
+      await visit('/lab')
+      return lab({settings:{direct:60,...values}})
+    }
+    async function openTab(label) {
+      const handles = await driver.getAllWindowHandles()
+      await link(label)
+      const child = await driver.wait(async () => (await driver.getAllWindowHandles()).find(id => !handles.includes(id)), 5000)
+      await driver.switchTo().window(child)
+      return child
+    }
+    async function returnToPage() {
+      await driver.close()
+      await driver.switchTo().window(page)
+    }
+    const results = '/results?search_query=shorts'
+    const comments = '/watch?v=regular&duration=8#comments'
+
+    if (pref === 0) {
+      await settings()
+      await visit('/shorts/a?duration=12')
+      await prompt(watch)
+      await driver.executeScript('document.querySelector("video").muted = false')
+      await driver.wait(() => js('document.querySelector("video").muted'), 3000, 'Site cleared mute before consent')
+      await click('Watch')
+      await playing()
+      for (const event of [
+        'new WheelEvent("wheel",{cancelable:true})',
+        'new Event("touchmove",{cancelable:true})',
+        'new KeyboardEvent("keydown",{key:"N",shiftKey:true,cancelable:true})',
+        ...['ArrowDown','ArrowUp','PageDown','PageUp'].map(key => `new KeyboardEvent("keydown",{key:"${key}",cancelable:true})`)
+      ]) assert.equal(await js(`window.dispatchEvent(${event})`), false)
+      assert.equal(new URL(await driver.getCurrentUrl()).pathname, '/shorts/a')
+      await seekEnd()
+      await prompt(end, 1)
+      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay'])
+      await click('Replay')
+      await playing(2)
+
+      await settings()
+      await visit('/shorts/a?duration=8')
+      await prompt(watch)
+      await driver.navigate().refresh()
+      await prompt(watch)
+      await visit('/outside')
+      await driver.navigate().back()
+      await prompt(watch)
+      await visit('/lab')
+      assert.equal((await lab()).session.direct,60)
+      await driver.switchTo().newWindow('tab')
+      await visit('/shorts/a?duration=8')
+      await prompt(watch)
+      await click('Watch')
+      await playing()
+      await returnToPage()
+      const open = await driver.getAllWindowHandles()
+      await lab({restore:true})
+      const restored = await driver.wait(async () => (await driver.getAllWindowHandles()).find(id => !open.includes(id)),5000)
+      await driver.switchTo().window(restored)
+      await prompt(watch)
+      await returnToPage()
+      await settings({direct:0})
+      await visit('/shorts/a?duration=8')
+      await prompt('That’s enough for today.')
+      console.log('PASS M1.4 consent on open, reload, Back and tab restore; zero balance stops')
+
+      await settings()
+      await visit('/shorts/b?long')
+      await prompt('This Short is too long for today’s limit.')
+      await visit('/watch?v=a&proof')
+      await prompt(watch)
+      await visit('/watch?v=a')
+      await playing()
+      assert.equal(await noGate(),true)
+      await visit('/redirect?proof')
+      await prompt(watch)
+      await visit('/redirect')
+      await playing()
+      assert.equal(await noGate(),true)
+      console.log('PASS M1.2 fixture regular and canonical-proven /watch, including local redirects')
+
+      await openTab('New tab')
+      await prompt(blocked)
+      await returnToPage()
+      await link('Same tab')
+      await prompt(blocked)
+
+      await visit(results)
+      await openTab('Open regular video')
+      await visit('/shorts/a?duration=8')
+      await prompt(watch)
+      await returnToPage()
+      await openTab('New tab')
+      await prompt(blocked)
+      const child = await driver.getWindowHandle()
+      await driver.switchTo().window(page)
+      await driver.close()
+      await driver.switchTo().window(child)
+      await visit('/shorts/a?duration=8')
+      await prompt(watch)
+      console.log('PASS M1.1 fixture internal same/new-tab blocking and stale-opener direct consent')
+      // Keep the survivor as the primary tab for the remaining cases.
+    }
+
+    for (const autoplay of [false, true]) {
+      for (const source of [results, comments]) {
+        await settings({intentional:60,autoplay})
+        await visit(source)
+        console.log('case',pref,autoplay,source)
+        await link('Same tab')
+        if (!autoplay) await prompt(play)
+        else if (pref !== 0) await prompt(paused)
+        if (!autoplay || pref !== 0) await click('Play')
+        await playing()
+        if (pref === 0 && source === results && !autoplay) {
+          await seekEnd()
+          await prompt(end, 1)
+          await click('Back to Search')
+          assert.equal(await driver.getCurrentUrl(),origin + results)
+        }
+        if (pref === 0 && source === comments && !autoplay) {
+          await seekEnd()
+          await prompt(end, 1)
+          await click('Go Back')
+          assert.equal(await driver.getCurrentUrl(),origin + comments)
+        }
+      }
+      console.log(`PASS M1.6 search and comments with extension autoplay ${autoplay}, Firefox pref ${pref}`)
+    }
+
+    if (pref === 0) {
+      await settings({intentional:60,autoplay:false})
+      await visit(results)
+      await link('Same tab')
+      await prompt(play)
+      await click('Play')
+      await playing()
+      const active = await driver.getWindowHandle()
+      await driver.switchTo().newWindow('tab')
+      await visit('/lab')
+      await driver.close()
+      await driver.switchTo().window(active)
+      await prompt(paused, 1)
+      await click('Play')
+      await playing(2)
+      console.log('PASS M1.6 Play required after returning to a previously playing tab')
+      for (const label of ['No referrer','New tab no referrer']) {
+        const previous = await driver.getWindowHandle()
+        await visit(results)
+        if (label.startsWith('New tab')) await openTab(label)
+        else await link(label)
+        await prompt(play)
+        if (label.startsWith('New tab')) {
+          await driver.close()
+          await driver.switchTo().window(previous)
+        }
+      }
+      await visit(comments)
+      const previous = await driver.getWindowHandle()
+      await openTab('New tab')
+      await prompt(play)
+      await click('Go Back')
+      await driver.wait(async () => (await driver.getCurrentUrl()) === origin + '/',5000)
+      await driver.close()
+      await driver.switchTo().window(previous)
+
+      const before = numbers(await settings({intentional:60}))
+      await visit('/watch?v=course&list=course&duration=2')
+      await playing()
+      await seekEnd()
+      await driver.wait(() => js('window.advances === 1 && window.starts === 2'), 6000)
+      assert.equal(await noGate(),true)
+      await visit('/lab')
+      assert.deepEqual(numbers(await lab()),before)
+      console.log('PASS M1.5 input guard, Replay, return controls, homepage fallback and course advancement')
+    }
+  })
+}
+
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unscroll-'))
-  let driver
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const origin = 'http://127.0.0.1:' + server.address().port
-    fs.cpSync('dist', tmp, {recursive:true})
-    const manifestPath = path.join(tmp,'manifest.json')
-    const manifest = JSON.parse(fs.readFileSync(manifestPath))
-    manifest.host_permissions = manifest.content_scripts[0].matches = ['http://127.0.0.1/*']
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest))
-    // Substitute the test origin and a known 60-second balance only in this copy.
-    fs.appendFileSync(path.join(tmp,'policy.js'), '\nonYouTube = url => url.origin === ' + JSON.stringify(origin))
-    const bg = path.join(tmp, 'background.js')
-    fs.appendFileSync(bg, '\nbrowser.storage.session.set({direct:60})')
-    const options = new firefox.Options().addArguments('-headless').setPreference('media.autoplay.default', 0)
-    if (process.env.FIREFOX_BINARY) options.setBinary(process.env.FIREFOX_BINARY)
-    driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).build()
-    console.log('Firefox', (await driver.getCapabilities()).get('browserVersion'))
-    await driver.installAddon(tmp, true)
-    const visit = route => driver.get(origin + route)
-    const js = script => driver.executeScript('return ' + script)
-    const prompt = async text => {
-      const title = () => js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
-      await driver.wait(async () => (await title()) === text, 6000,
-        'Expected '+text)
-      assert.deepEqual(await js('[document.querySelector("video").paused,document.querySelector("video").muted,window.starts]'), [true,true,0])
-      console.log('PASS',text)
-    }
-    const watch = 'Watch this one Short?'
-    const blocked = 'Intentional Mode required'
-    await visit('/shorts/a')
-    await prompt(watch)
-    await driver.findElement(By.xpath('//button[text()="Watch"]')).click()
-    await driver.wait(() => js('window.starts === 1 && !document.querySelector("video").muted'), 5000)
-    console.log('PASS Watch starts playback')
-    assert.equal(await js('window.dispatchEvent(new WheelEvent("wheel",{cancelable:true}))'),false)
-    assert.equal(await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",cancelable:true}))'),false)
-    await driver.executeScript('document.querySelector("video").currentTime=89.95')
-    await driver.wait(() => js('document.querySelector("#unscroll-gate[open] h2")?.textContent === "End of Short"'), 5000)
-    assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay'])
-    console.log('PASS wheel and Down blocked, Replay only at end')
-    await driver.navigate().refresh()
-    await prompt(watch)
-    await visit('/shorts/b?long')
-    await prompt('This Short is too long for today’s limit.')
-    await visit('/watch?v=a&proof')
-    await prompt(watch)
-    await visit('/watch?v=a')
-    await driver.wait(() => js('window.starts > 0'),5000)
-    assert.equal(await js('!!document.querySelector("#unscroll-gate")'),false)
-    console.log('PASS regular player unaffected')
-    const parent = await driver.getWindowHandle()
-    await driver.findElement(By.linkText('New tab')).click()
-    await driver.wait(async () => (await driver.getAllWindowHandles()).length === 2,5000)
-    await driver.switchTo().window((await driver.getAllWindowHandles()).find(id => id !== parent))
-    await prompt(blocked)
-    await driver.close()
-    await driver.switchTo().window(parent)
-    await driver.findElement(By.linkText('Same tab')).click()
-    await prompt(blocked)
+    for (const pref of [0,5]) await run(origin, pref)
   } finally {
     server.close()
-    if (driver) await driver.quit()
-    fs.rmSync(tmp,{recursive:true,force:true})
   }
 }
+
 main().catch(error => { console.error(error); process.exitCode = 1 })

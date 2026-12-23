@@ -1,6 +1,6 @@
 # M2 · Shorts blocking and isolation
 
-#planned · #later · [Progress index](README.md) · F01–F02, F07–F08, E01–E04
+#planned · #current · [Progress index](README.md) · F01–F02, F07–F08, E01–E04
 
 ## Plan before execution
 

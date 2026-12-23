@@ -41,11 +41,15 @@
       "js": [
         "policy.js",
         "selectors.js",
+        "meter.js",
         "content.js"
       ],
       "css": [
         "gate.css"
       ]
     }
-  ]
+  ],
+  "action": {
+    "default_title": "Unscroll · M1"
+  }
 }

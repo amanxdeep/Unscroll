@@ -1,0 +1,65 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const {Builder} = require('selenium-webdriver')
+const firefox = require('selenium-webdriver/firefox')
+
+async function profile(autoplay, run) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unscroll-'))
+  let driver
+  try {
+    const options = new firefox.Options().addArguments('-headless')
+      .setPreference('media.autoplay.default', autoplay)
+      .setPreference('media.autoplay.blocking_policy', 0)
+    if (process.env.FIREFOX_BINARY) options.setBinary(process.env.FIREFOX_BINARY)
+    driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).build()
+    console.log('Firefox', (await driver.getCapabilities()).get('browserVersion'), 'autoplay pref', autoplay)
+    const page = await driver.getWindowHandle()
+    async function install(origin, allowPrivateBrowsing) {
+      fs.cpSync('dist', tmp, {recursive:true})
+      const file = path.join(tmp,'manifest.json')
+      const manifest = JSON.parse(fs.readFileSync(file))
+      manifest.host_permissions = manifest.content_scripts[0].matches = ['http://127.0.0.1/*']
+      manifest.permissions.push('sessions')
+      fs.writeFileSync(file, JSON.stringify(manifest))
+      fs.appendFileSync(path.join(tmp,'policy.js'), `
+        onYouTube = url => url.origin === ${JSON.stringify(origin)}
+        if (typeof youtubeHome === 'function') youtubeHome = () => ${JSON.stringify(origin + '/')}
+      `)
+      // Only this disposable loopback copy exposes the test controls.
+      fs.appendFileSync(path.join(tmp,'content.js'), `
+        if (location.pathname === '/lab') document.addEventListener('request', async () => {
+          const el = document.body
+          const answer = await browser.runtime.sendMessage({lab:JSON.parse(el.dataset.request)})
+          el.dataset.result = JSON.stringify(answer)
+        })
+      `)
+      fs.appendFileSync(path.join(tmp,'background.js'), `
+        browser.runtime.onMessage.addListener((msg,sender) => {
+          if (!msg.lab || sender.url !== ${JSON.stringify(origin+'/lab')}) return
+          return (async () => {
+            const {settings,open,restore} = msg.lab
+            if (settings) await browser.storage.session.set(settings)
+            if (open) await browser.windows.create({incognito:true,url:open})
+            if (restore) await browser.sessions.restore()
+            return {allowed:await browser.extension.isAllowedIncognitoAccess(),
+              badge:await browser.action?.getBadgeText({}),
+              session:await browser.storage.session.get(null),local:await browser.storage.local.get(null)}
+          })()
+        })
+      `)
+      const extension = await driver.installWebExtension(tmp,{permanent:false,allowPrivateBrowsing})
+      await driver.get(origin+'/lab')
+      return extension
+    }
+    async function lab(message = {}) {
+      await driver.executeScript("delete document.body.dataset.result;document.body.dataset.request=arguments[0];document.dispatchEvent(new Event('request'))",JSON.stringify(message))
+      return JSON.parse(await driver.wait(()=>driver.executeScript('return document.body.dataset.result'),5000,'Lab failed'))
+    }
+    await run({driver,page,install,lab})
+  } finally {
+    if (driver) await driver.quit()
+    fs.rmSync(tmp,{recursive:true,force:true})
+  }
+}
+module.exports = profile

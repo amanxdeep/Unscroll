@@ -29,3 +29,6 @@ function gate(remaining: number, duration: number) {
   if (remaining <= 0) return 'stop'
   return duration > remaining + 30 && Number.isFinite(duration) ? 'too-long' : 'allow'
 }
+function youtubeHome() {
+  return 'https://www.youtube.com/'
+}

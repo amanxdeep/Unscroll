@@ -1,6 +1,6 @@
 # Unscroll M1 Firefox test plan
 
-**Proposed · Firefox Desktop · No tests run**
+**Firefox Desktop · Prototype checks completed** · [Results and limitations](progress/M1-firefox-prototype.md#verification)
 
 Use a clean test profile. Record the Firefox version and autoplay setting. Choose a known Short, a regular video of similar length and a course playlist. Reuse the same videos across routes.
 

@@ -1,5 +1,6 @@
 interface Settings {
   youtubeOpener: boolean
+  search: boolean
   intentional?: number
   direct: number
   autoplay: boolean
@@ -9,9 +10,15 @@ let active: AbortController | undefined
 let currentId: string | null = null
 let previous = location.href
 let navigated = false
+let searchSource = false
 
 function scan() {
-  if (location.href !== previous) navigated = true
+  if (location.href !== previous) {
+    navigated = true
+    if (new URL(previous).pathname !== location.pathname) {
+      searchSource = new URL(previous).pathname === '/results'
+    }
+  }
   previous = location.href
   const evidence = Array.from(document.querySelectorAll(selectors.evidence), node =>
     node.getAttribute('href') ?? node.getAttribute('content') ?? '')
@@ -34,16 +41,24 @@ function guard(signal: AbortSignal, id: string) {
   let fromYouTube = false
   let allowed: HTMLVideoElement | null = null
   let started = false
+  let search = false
+  let meter: PlaybackMeter | undefined
+  let timer: number | undefined
+  let warned = false
+  const warning = document.createElement('div')
+  warning.id = 'unscroll-warning'
+  warning.setAttribute('role', 'status')
+  const exhausted = 'That’s enough for today.'
   let timedOut = false
   const original = new Map<HTMLVideoElement, boolean>()
   const hold = (video: HTMLVideoElement) => {
     if (!original.has(video)) original.set(video, video.muted)
-    video.muted = true
+    if (!video.muted) video.muted = true
     video.pause()
   }
   function back() {
     if (history.length > 1) history.back()
-    else location.assign('https://www.youtube.com/')
+    else location.assign(youtubeHome())
   }
   function button(text: string, action: () => void) {
     const b = document.createElement('button')
@@ -60,14 +75,64 @@ function guard(signal: AbortSignal, id: string) {
     if (!dialog.isConnected) document.body.append(dialog)
     if (!dialog.open) dialog.showModal()
   }
-  function start(video: HTMLVideoElement) {
+  function settle() {
+    clearTimeout(timer)
+    if (!meter) return
+    const {seconds, qualifies} = meter.stop(performance.now())
+    if (seconds > 0) {
+      const bucket = fromYouTube ? 'intentional' : 'direct'
+      browser.runtime.sendMessage({type:'charge', bucket, seconds, qualifies}).catch(() => {
+        if (signal.aborted) return
+        allowed?.pause()
+        allowed = null
+        show('Unable to record playback. Protection may be incomplete.')
+      })
+    }
+    if (meter.remaining <= 0) warning.remove()
+  }
+
+  function playing() {
+    if (!allowed || allowed.paused || !meter || signal.aborted) return
+    settle()
+    if (meter.remaining <= -30) {
+      const video = allowed
+      allowed = null
+      hold(video)
+      return show(exhausted)
+    }
+    if (!warned && meter.remaining > 0 && meter.remaining <= 10 &&
+        (!Number.isFinite(allowed.duration) || (allowed.duration - allowed.currentTime) / allowed.playbackRate >= meter.remaining)) {
+      warned = true
+      warning.textContent = 'Your limit is near. Only this Short can finish.'
+      document.body.append(warning)
+    }
+    meter.start(performance.now())
+    timer = window.setTimeout(playing, Math.ceil(meter.nextDelay() * 1000))
+  }
+
+  async function start(video: HTMLVideoElement, resume = false) {
+    if (signal.aborted || document.hidden || !video.isConnected) return
+    if (!resume) {
+      const fresh: Settings | undefined = await browser.runtime.sendMessage('entry').catch(() => undefined)
+      if (!fresh) return show('Unable to check this Short')
+      if (signal.aborted || document.hidden || !video.isConnected) return
+      const left = fromYouTube ? fresh.intentional : fresh.direct
+      if (left === undefined) return show('Intentional Mode required')
+      if (left <= 0) return show(exhausted)
+      if (gate(left, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
+      meter = new PlaybackMeter(left)
+    }
     allowed = video
     started = true
     dialog.close()
     video.loop = false
     video.muted = original.get(video) ?? false
     video.play().catch(() => {
-      if (!signal.aborted && video === allowed) show('Playback paused', 'Play', () => start(video))
+      if (!signal.aborted && video === allowed) {
+        hold(video)
+        allowed = null
+        show('Playback paused', 'Play', () => start(video, true))
+      }
     })
   }
   function update() {
@@ -77,7 +142,7 @@ function guard(signal: AbortSignal, id: string) {
     if (!settings) return
     const balance = fromYouTube ? settings.intentional : settings.direct
     if (balance === undefined) return show('Intentional Mode required')
-    if (balance <= 0) return show('That’s enough for today.')
+    if (balance <= 0) return show(exhausted)
     if (!video && timedOut) return show('Unable to find the player. Protection may be incomplete.')
     if (!video || (!video.readyState && !video.error && !timedOut)) {
       if (video) video.preload = 'metadata'
@@ -85,30 +150,53 @@ function guard(signal: AbortSignal, id: string) {
     }
     if (video.error) return show('Unable to load this Short')
     if (gate(balance, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
-    if (fromYouTube && settings.autoplay) return start(video)
+    if (fromYouTube && settings.autoplay && !document.hidden) {
+      started = true
+      return start(video)
+    }
     show(fromYouTube ? 'Play this Short?' : 'Watch this one Short?', fromYouTube ? 'Play' : 'Watch', () => start(video))
   }
 
   dialog.oncancel = event => event.preventDefault()
+  document.addEventListener('volumechange', event => {
+    const video = event.target
+    if (video instanceof HTMLVideoElement && video !== allowed && !video.muted) hold(video)
+  }, capture)
   document.addEventListener('play', event => {
     if (event.target instanceof HTMLVideoElement && event.target !== allowed) hold(event.target)
   }, capture)
   for (const event of ['loadstart', 'loadedmetadata', 'durationchange', 'error', 'DOMContentLoaded']) {
     document.addEventListener(event, update, capture)
   }
+  document.addEventListener('playing', event => {
+    if (event.target === allowed) playing()
+  }, capture)
+  for (const name of ['pause', 'waiting', 'seeking', 'emptied']) {
+    document.addEventListener(name, event => {
+      if (event.target === allowed) settle()
+    }, capture)
+  }
+  document.addEventListener('seeked', event => {
+    if (event.target === allowed && allowed && allowed.readyState >= 3) playing()
+  }, capture)
   document.addEventListener('ended', event => {
     if (event.target !== allowed || !allowed) return
     const video = allowed
     allowed = null
+    settle()
+    warning.remove()
+    if (meter && meter.remaining <= 0) return show(exhausted)
     show('End of Short', 'Replay', () => start(video))
     if (!fromYouTube) dialog.querySelector('button')?.remove()
+    else if (search) dialog.querySelector('button')!.textContent = 'Back to Search'
   }, capture)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && allowed) {
       const video = allowed
       allowed = null
+      settle()
       video.pause()
-      show('Playback paused', 'Play', () => start(video))
+      show('Playback paused', 'Play', () => start(video, true))
     }
   }, { signal })
   for (const name of ['wheel', 'touchmove']) {
@@ -118,7 +206,9 @@ function guard(signal: AbortSignal, id: string) {
     }, { ...capture, passive: false })
   }
   window.addEventListener('keydown', event => {
-    if (['ArrowDown','ArrowUp','PageDown','PageUp'].includes(event.key)) {
+    if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea'))) return
+    if (['ArrowDown','ArrowUp','PageDown','PageUp'].includes(event.key) ||
+        (event.shiftKey && ['n', 'p'].includes(event.key.toLowerCase()))) {
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -128,17 +218,31 @@ function guard(signal: AbortSignal, id: string) {
     if (!document.querySelector('video')?.readyState) update()
   }, 8000)
   signal.addEventListener('abort', () => {
+    settle()
+    allowed?.pause()
+    warning.remove()
     clearTimeout(metadataTimeout)
     dialog.remove()
     for (const [video, muted] of original) video.muted = muted
   })
   update()
   browser.runtime.sendMessage('entry').then((value: Settings) => {
+    if (signal.aborted) return
     settings = value
+    search = searchSource || value.search || (URL.canParse(document.referrer) && new URL(document.referrer).pathname === '/results')
     fromYouTube = internal(document.referrer, value.youtubeOpener, navigated, id)
     update()
   }).catch(() => show('Unable to check this Short'))
 }
+
+// A same-tab noreferrer link loses both referrer and opener at navigation.
+document.addEventListener('click', event => {
+  if (!event.isTrusted || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const link = event.target instanceof Element && event.target.closest('a')
+  if (!link || (link.target && link.target !== '_self') || !link.href) return
+  const id = identify(link.href, [])
+  if (id) void browser.runtime.sendMessage({type:'link', id, search:location.pathname === '/results'})
+}, true)
 
 scan()
 document.addEventListener('loadstart', scan, true)
