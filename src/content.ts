@@ -23,7 +23,9 @@ let searchSource = false
 // Keep reveal state scoped to this document and this exact search query.
 let query: string | null = null
 let searchVersion = 0
+let leasePauseHandler: ((message: {type:string,token:string}) => Promise<unknown> | undefined) | undefined
 browser.runtime.onMessage.addListener(message => {
+  if (message?.type === 'pauseLease') return leasePauseHandler?.(message) ?? Promise.resolve(false)
   if (message?.type !== 'mode') return
   query = null
   syncSearch()
@@ -119,12 +121,17 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   let revision = 0
   let search = false
   let meter: PlaybackMeter | undefined
+  let token: string | undefined
+  let starting = false
+  let pendingToken: string | undefined
   let timer: number | undefined
   let warned = false
   const warning = document.createElement('div')
   warning.id = 'unscroll-warning'
   warning.setAttribute('role', 'status')
   const exhausted = 'That’s enough for today.'
+  const reminders = ['The feed is endless. Your time isn’t.', 'Make time for what you came here to do.', 'A small pause protects the rest of your day.']
+  const stopReminder = reminders[Math.floor(Math.random()*reminders.length)]
   let timedOut = false
   const original = new Map<HTMLVideoElement, boolean>()
   const hold = (video: HTMLVideoElement) => {
@@ -161,10 +168,11 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (!fromYouTube && selected.source !== 'intentional') return
     revision++
     if (!message.active) {
-      settle()
+      settle(true,true)
       if (allowed) hold(allowed)
       allowed = null
       meter = undefined
+      token = undefined
       warned = false
       started = false
       warning.remove()
@@ -192,30 +200,64 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     }
     const heading = document.createElement('h2')
     heading.textContent = text
-    dialog.replaceChildren(heading, button('Go Back', back))
-    if (label && run) dialog.append(button(label, run))
+    if (text === exhausted) {
+      const reminder = document.createElement('p')
+      reminder.textContent = stopReminder
+      dialog.replaceChildren(heading,reminder,button('Back to YouTube',() => location.assign(youtubeHome())))
+    } else {
+      dialog.replaceChildren(heading, button('Go Back', back))
+      if (label && run) dialog.append(button(label, run))
+    }
     if (!dialog.isConnected) document.body.append(dialog)
     if (!dialog.open) dialog.showModal()
     placeExit()
   }
-  function settle() {
+  function settle(send = true, release = false) {
     clearTimeout(timer)
-    if (!meter) return
-    const {seconds, qualifies} = meter.stop(performance.now())
-    if (seconds > 0) {
-      const bucket = fromYouTube ? 'intentional' : 'direct'
-      browser.runtime.sendMessage({type:'charge', bucket, seconds, qualifies}).catch(() => {
-        if (signal.aborted) return
+    if (!meter || !token) return undefined
+    const {seconds} = meter.stop(performance.now())
+    const receipt = {token,total:meter.total}
+    if (send && (seconds > 0 || release)) {
+      const settledToken = token
+      void browser.runtime.sendMessage({type:release ? 'release' : 'receipt', ...receipt}).then(result => {
+        if (release || signal.aborted || token !== settledToken || !allowed || !meter) return
+        if (!result?.ok) {
+          allowed.pause()
+          allowed = null
+          show('Playback paused', 'Play', () => {const video = document.querySelector<HTMLVideoElement>(selectors.player) ?? document.querySelector('video'); if(video) void start(video,true)})
+        } else if (typeof result.remaining === 'number') meter.remaining = Math.min(meter.remaining,result.remaining)
+      }).catch(() => {
+        if (signal.aborted || token !== settledToken) return
         allowed?.pause()
         allowed = null
         show('Unable to record playback. Protection may be incomplete.')
       })
     }
     if (meter.remaining <= 0) warning.remove()
+    return receipt
   }
+
+  function pauseForLease(message: {type:string, token:string}) {
+    if (message?.type !== 'pauseLease') return
+    if (pendingToken && message.token === pendingToken) revision++
+    if (!token || message.token !== token) return Promise.resolve(false)
+    const receipt = settle(false)
+    const video = allowed
+    allowed = null
+    if (video) {
+      hold(video)
+      show('Playback paused','Play',() => start(video,true))
+    }
+    return Promise.resolve(receipt ?? false)
+  }
+  leasePauseHandler = pauseForLease
 
   function playing() {
     if (!allowed || allowed.paused || !meter || signal.aborted) return
+    if (document.hidden || allowed.seeking || allowed.readyState < 3) {
+      settle()
+      return
+    }
     settle()
     if (meter.remaining <= -30) {
       const video = allowed
@@ -231,40 +273,53 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       document.body.append(warning)
     }
     meter.start(performance.now())
-    timer = window.setTimeout(playing, Math.ceil(meter.nextDelay() * 1000))
+    timer = window.setTimeout(playing, Math.min(1000, Math.max(1, Math.ceil(meter.nextDelay() * 1000))))
   }
 
   async function start(video: HTMLVideoElement, resume = false) {
-    if (signal.aborted || document.hidden || !video.isConnected) return
-    if (!resume) {
+    if (starting || signal.aborted || document.hidden || !video.isConnected) return
+    starting = true
+    try {
       const before = revision
-      const fresh: Settings | undefined = await browser.runtime.sendMessage({type:'entry', id}).catch(() => undefined)
-      if (before !== revision) return
-      if (!fresh) return show('Unable to check this Short')
-      if (signal.aborted || document.hidden || !video.isConnected) return
-      const left = fromYouTube ? fresh.intentional : fresh.direct
-      if (left === undefined) return show('Intentional Mode required')
-      if (left <= 0) return show(exhausted)
-      if (gate(left, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
-      meter = new PlaybackMeter(left)
-    }
-    selected.source = fromYouTube ? 'intentional' : 'direct'
-    selected.search = search
-    allowed = video
-    started = true
-    dialog.close()
-    placeExit()
-    video.loop = false
-    loopGuard.observe(video, {attributes:true, attributeFilter:['loop']})
-    video.muted = original.get(video) ?? false
-    video.play().catch(() => {
-      if (!signal.aborted && video === allowed) {
-        hold(video)
-        allowed = null
-        show('Playback paused', 'Play', () => start(video, true))
+      const playToken = resume && token && meter ? token : crypto.randomUUID()
+      pendingToken = playToken
+      const claim = await browser.runtime.sendMessage({type:'claim', token:playToken,
+        bucket:fromYouTube ? 'intentional' : 'direct', duration:video.duration,
+        resume:resume && !!meter, total:resume && meter ? meter.total : 0}).catch(() => undefined)
+      if (before !== revision || signal.aborted || document.hidden || !video.isConnected) {
+        if (claim?.ok) void browser.runtime.sendMessage({type:'release',token:playToken,total:resume && meter ? meter.total : 0}).catch(() => {})
+        return
       }
-    })
+      if (!claim?.ok) {
+        if (claim?.reason === 'stop') return show(exhausted)
+        if (claim?.reason === 'mode') return show('Intentional Mode required')
+        if (claim?.reason === 'too-long') return show('This Short is too long for today’s limit.')
+        return show('Playback paused','Play',() => start(video,resume))
+      }
+      if (!resume || !meter) {
+        meter = new PlaybackMeter(claim.remaining)
+        warned = false
+      } else meter.remaining = Math.min(meter.remaining, claim.remaining)
+      token = playToken
+      selected.source = fromYouTube ? 'intentional' : 'direct'
+      selected.search = search
+      allowed = video
+      started = true
+      dialog.close()
+      placeExit()
+      video.loop = false
+      loopGuard.observe(video, {attributes:true, attributeFilter:['loop']})
+      video.muted = original.get(video) ?? false
+      video.play().catch(() => {
+        if (!signal.aborted && video === allowed) {
+          hold(video)
+          allowed = null
+          show('Playback paused', 'Play', () => start(video, true))
+        }
+      })
+    } finally {starting = false; pendingToken = undefined}
   }
+
   function endScreen(replay: () => void) {
     show('End of Short', 'Replay', replay)
     const backButton = dialog.querySelector('button')
@@ -337,7 +392,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (event.target !== allowed || !allowed) return
     const video = allowed
     allowed = null
-    settle()
+    settle(true,true)
     warning.remove()
     if (meter && meter.remaining <= 0) {
       finish()
@@ -350,7 +405,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       const video = allowed
       allowed = null
       settle()
-      video.pause()
+      hold(video)
       show('Playback paused', 'Play', () => start(video, true))
     }
   }, { signal })
@@ -374,8 +429,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   }, 8000)
   signal.addEventListener('abort', () => {
     browser.runtime.onMessage.removeListener(modeChanged)
+    if (leasePauseHandler === pauseForLease) leasePauseHandler = undefined
     exit.remove()
-    settle()
+    settle(true,true)
     finish()
     allowed?.pause()
     warning.remove()

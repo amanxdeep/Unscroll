@@ -18,6 +18,8 @@ class PlaybackMeter {
     return { seconds, qualifies }
   }
 
+  get total() { return this.played }
+
   replay() {
     this.played = 0
   }

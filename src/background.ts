@@ -68,14 +68,16 @@ browser.runtime.onMessage.addListener((message, sender) => {
     return serial(async () => !!(await browser.storage.session.get('active')).active && (await balances()).intentional > 0)
   }
   if (message?.type === 'entry') return entry(sender.tab, message.id)
-  if (message?.type === 'charge' && ['direct','intentional'].includes(message.bucket)
-      && Number.isFinite(message.seconds) && message.seconds > 0) {
-    return serial(() => charge(message.bucket, message.seconds, message.qualifies === true))
+  if (sender.tab.id !== undefined && (sender.frameId === undefined || sender.frameId === 0)) {
+    const tab = sender.tab.id
+    if (message?.type === 'claim') return serial(() => claimPlayback(tab,message))
+    const release = message?.type === 'release'
+    if ((message?.type === 'receipt' || release) && validReceipt(message))
+      return serial(() => acceptReceipt(tab,message,release))
   }
 })
 
-async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifies: boolean) {
-  const state = await balances()
+async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifies: boolean, state: DailyBalances) {
   const left = state[bucket] - seconds
   const update: Record<string, number> = { [bucket]: Math.max(0, left) }
   const overrun = overrunKey(bucket)

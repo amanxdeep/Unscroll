@@ -29,6 +29,7 @@
       "policy.js",
       "allowances.js",
       "modes.js",
+      "playback.js",
       "background.js"
     ]
   },
