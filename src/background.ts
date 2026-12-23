@@ -30,8 +30,10 @@ function serial<T>(task: () => Promise<T>) {
   return result
 }
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (sender.url === browser.runtime.getURL('popup.html')) {
-    if (message === 'enable') return serial(() => changeMode(true))
+  const popupSource = sender.url === browser.runtime.getURL('popup.html')
+  const settingsSource = sender.url === browser.runtime.getURL('settings.html')
+  if (popupSource || settingsSource) {
+    if (popupSource && message === 'enable') return serial(() => changeMode(true))
     if (message === 'limits') return serial(async () => {
       const state = await balances()
       return {limits:{intentional:limitFor(state,'intentional'),direct:limitFor(state,'direct')},

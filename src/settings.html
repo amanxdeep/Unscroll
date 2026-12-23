@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unscroll settings</title>
+<link rel="stylesheet" href="settings.css">
+<main>
+  <h1>Unscroll settings</h1>
+  <p>The feed is endless. Your time isn’t.</p>
+  <section aria-labelledby="limits">
+    <h2 id="limits">Daily Shorts limits</h2>
+    <p>Decreases apply immediately. Increases take effect 24 hours after requesting them, including across the daily reset.</p>
+    <form data-allowance="intentional">
+      <label for="intentional">Intentional viewing</label>
+      <select id="intentional"></select>
+      <button type="submit">Save limit</button>
+      <p class="pending" role="status"></p>
+      <button type="button" class="cancel" hidden>Cancel pending increase</button>
+    </form>
+    <form data-allowance="direct">
+      <label for="direct">Direct links</label>
+      <select id="direct"></select>
+      <button type="submit">Save limit</button>
+      <p class="pending" role="status"></p>
+      <button type="button" class="cancel" hidden>Cancel pending increase</button>
+    </form>
+  </section>
+  <section aria-labelledby="privacy">
+    <h2 id="privacy">Private windows</h2>
+    <p id="private-access" role="status">Checking private-window permission…</p>
+    <p>Both allowances are shared when private browsing access is enabled. Private activity is excluded from history. Shared limits and warning counts may indirectly reveal that private viewing occurred.</p>
+  </section>
+  <p id="settings-status" role="status"></p>
+</main>
+<script src="allowances.js"></script>
+<script src="settings.js"></script>
+</html>

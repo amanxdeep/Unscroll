@@ -1,4 +1,5 @@
 function popup() {
+  document.getElementById('settings')!.onclick = () => {void browser.runtime.openOptionsPage()}
   const form = document.forms[0]
   const mode = document.getElementById('mode')!
   const begin = document.getElementById('begin')!
