@@ -211,7 +211,7 @@ async function run(origin, pref) {
       if (pref === 0 && source === comments) {
         await seekEnd()
         await prompt(end, 1)
-        await click('Go Back')
+        await click('Back to the previous page')
         assert.equal(await driver.getCurrentUrl(),origin + comments)
       }
     }

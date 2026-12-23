@@ -29,6 +29,7 @@ function serial<T>(task: () => Promise<T>) {
   pending = result.then(() => {}, error => console.error(error))
   return result
 }
+void serial(async () => {scheduleAccountingWake(await balances())})
 browser.runtime.onMessage.addListener((message, sender) => {
   const popupSource = sender.url === browser.runtime.getURL('popup.html')
   const settingsSource = sender.url === browser.runtime.getURL('settings.html')
@@ -56,11 +57,14 @@ browser.runtime.onMessage.addListener((message, sender) => {
       return serial(async () => {
         const state = changeLimit(await balances(),message.bucket,message.minutes,Date.now())
         await browser.storage.local.set(state)
+        scheduleAccountingWake(state)
         return true
       })
     if (message?.type === 'cancelLimit' && buckets.includes(message.bucket))
       return serial(async () => {
-        await browser.storage.local.set(cancelLimit(await balances(),message.bucket))
+        const state=cancelLimit(await balances(),message.bucket)
+        await browser.storage.local.set(state)
+        scheduleAccountingWake(state)
         return true
       })
     if (message === 'status') return serial(async () => ({

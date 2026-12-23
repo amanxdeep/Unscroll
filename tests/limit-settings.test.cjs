@@ -2,8 +2,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {runInNewContext} = require('node:vm')
 const {readFileSync} = require('node:fs')
-const {changeLimit,cancelLimit,applyDueLimits,usedTime,limitFor} = runInNewContext(
-  readFileSync('dist/allowances.js','utf8')+'\n;({changeLimit,cancelLimit,applyDueLimits,usedTime,limitFor})')
+const {changeLimit,cancelLimit,applyDueLimits,usedTime,limitFor,nextAccountingDue} = runInNewContext(
+  readFileSync('dist/allowances.js','utf8')+'\n;({changeLimit,cancelLimit,applyDueLimits,usedTime,limitFor,nextAccountingDue})')
 const start = () => ({due:0,intentional:20,direct:120,views:9,nextWarning:11,intentionalOverrun:0,directOverrun:0})
 const day = 24*3600000
 test('F03 increase matures after 24 hours, not at next reset', () => {
@@ -32,4 +32,13 @@ test('F03 repeat request retains deadline and unsupported limit is refused', () 
   const state = changeLimit(start(),'intentional',10,1000)
   assert.equal(changeLimit(state,'intentional',10,3000).pendingLimits.intentional.at,1000+day)
   assert.throws(()=>changeLimit(state,'direct',10,1000),/Invalid daily limit/)
+})
+
+test('F03 next accounting alarm chooses reset or pending maturity without polling',()=>{
+  const morning=+new Date(2026,11,23,4)
+  const state={...start(),due:morning}
+  const tomorrow=new Date(morning);tomorrow.setDate(tomorrow.getDate()+1)
+  assert.equal(nextAccountingDue(state),+tomorrow)
+  const pending={...state,pendingLimits:{intentional:{limit:120,at:morning+8*3600000}}}
+  assert.equal(nextAccountingDue(pending),morning+8*3600000)
 })

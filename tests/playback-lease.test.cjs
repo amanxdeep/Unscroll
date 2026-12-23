@@ -38,13 +38,13 @@ function setup() {
   const api=runInNewContext(source+'\n;({claimPlayback,acceptReceipt,enforceForeground,balances,serial,continueViewing,projection})',
     {browser,console,URL,setTimeout,Date:Clock})
   const claim=(tab,token,bucket='direct',total=0,resume=false,id='fixture-video')=>
-    api.serial(()=>api.claimPlayback(tab,{token,bucket,total,resume,duration:1,id}))
+    api.serial(()=>api.claimPlayback(tab,{token,bucket,total,resume,duration:1,id,due:resume?local.data.due:undefined}))
   const receipt=(tab,token,total,release=false)=>
-    api.serial(()=>api.acceptReceipt(tab,{token,total},release))
+    api.serial(()=>api.acceptReceipt(tab,{token,total,at:time},release))
   return {claim,receipt,local:local.data,session:session.data,
     focus:id=>{focused=id},pauseTotal:t=>{finalTotal=t},blockPause:()=>{failPause=true},
     enforce:()=>api.serial(api.enforceForeground),
-    advance:ms=>{time+=ms}, continue:(id,token)=>api.serial(()=>api.continueViewing(id,token)),
+    advance:ms=>{time+=ms},setTime:next=>{time=next}, continue:(id,token)=>api.serial(()=>api.continueViewing(id,token)),
     fire:async name=>{for(const fn of alarmEvents) fn({name});await api.serial(async()=>{})},
     project:api.projection, balances:()=>api.serial(api.balances),
     send:(msg,page='history.html')=>messages[0](msg,{url:'moz-extension://fixture/'+page})}
@@ -211,4 +211,27 @@ test('F15 reset preserves old history but unique count can qualify on new day',a
   assert.equal(h.rows.length,2)
   assert.equal(h.day.unique,1)
   assert.equal(h.rows.reduce((n,d)=>n+d.unique,0),2)
+})
+
+test('F03 rollover separates pre-reset and post-reset seconds and requires recheck',async()=>{
+  const a=setup()
+  await a.claim(1,'cross','direct',0,false,'crossing')
+  const due=a.local.due
+  const next=new Date(due);next.setDate(next.getDate()+1);next.setHours(4,0,0,0)
+  a.setTime(+next-500)
+  await a.receipt(1,'cross',2.5)
+  a.advance(1000)
+  const split=await a.receipt(1,'cross',3.5)
+  assert.equal(split.reason,'reset')
+  assert.equal(a.local.direct,299.5)
+  const old=a.local.history[String(due)]
+  assert.equal(old.direct,3)
+  assert.equal(old.unique.length,1)
+  assert.equal(a.local.history[String(+next)].direct,0.5)
+  assert.equal(a.local.history[String(+next)].unique.length,0)
+  assert.equal((await a.claim(1,'cross','direct',3.5,true,'crossing')).ok,true)
+  a.advance(2500)
+  await a.receipt(1,'cross',6,true)
+  assert.equal(a.local.direct,297)
+  assert.equal(a.local.history[String(+next)].unique.length,1)
 })

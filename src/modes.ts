@@ -20,12 +20,18 @@ async function balances(): Promise<DailyBalances> {
     if (stored.history) daily.history = stored.history
     const state = applyDueLimits(daily, now)
     await browser.storage.local.set(state)
+    scheduleAccountingWake(state)
     return state
   }
   const state = stored as DailyBalances
   const next = applyDueLimits(state, now)
-  if (next !== state) await browser.storage.local.set(next)
+  if (next !== state) {await browser.storage.local.set(next);scheduleAccountingWake(next)}
   return next
+}
+
+const accountingAlarm = 'accounting-due'
+function scheduleAccountingWake(state:DailyBalances) {
+  browser.alarms.create(accountingAlarm,{when:Math.max(Date.now()+1,nextAccountingDue(state))})
 }
 
 const idleAlarm = 'restore-strict'
@@ -68,4 +74,5 @@ browser.tabs.onUpdated.addListener((_, change) => {
 browser.windows.onFocusChanged.addListener(checkTabs)
 browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === idleAlarm) void serial(() => changeMode(false))
+  if (alarm.name === accountingAlarm) void serial(async () => {scheduleAccountingWake(await balances())})
 })

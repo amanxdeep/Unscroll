@@ -54,3 +54,11 @@ function applyDueLimits(state: DailyBalances, now: number): DailyBalances {
   }
   return next
 }
+
+function nextAccountingDue(state:DailyBalances) {
+  const morning=new Date(state.due)
+  morning.setHours(4,0,0,0)
+  if (+morning<=state.due) morning.setDate(morning.getDate()+1)
+  const reset=Math.max(+morning,state.due+20*3600000)
+  return Math.min(reset,...Object.values(state.pendingLimits ?? {}).map(item=>item.at))
+}

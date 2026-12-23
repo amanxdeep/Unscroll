@@ -33,6 +33,10 @@ browser.runtime.onMessage.addListener(message => {
   query = null
   syncSearch()
 })
+browser.storage.local.onChanged.addListener(changes => {
+  const change=changes.intentional
+  if (change && (Number(change.oldValue)>0)!==(Number(change.newValue)>0)) {query=null;syncSearch()}
+})
 const reveal = document.createElement('button')
 reveal.id = 'unscroll-reveal'
 reveal.type = 'button'
@@ -126,12 +130,15 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   let search = false
   let meter: PlaybackMeter | undefined
   let token: string | undefined
+  let playDue: number | undefined
+  let playBase = 0
   let starting = false
   let pendingToken: string | undefined
   let warningOpen = false
   let continueTimer: number | undefined
   let timer: number | undefined
   let warned = false
+  let startedAboveWarning = false
   const warning = document.createElement('div')
   warning.id = 'unscroll-warning'
   warning.setAttribute('role', 'status')
@@ -188,6 +195,18 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     update()
   }
   browser.runtime.onMessage.addListener(modeChanged)
+  function balancesChanged(changes: Record<string,browser.storage.StorageChange>) {
+    if (!settings || signal.aborted) return
+    if (changes.direct && typeof changes.direct.newValue === 'number') settings.direct=changes.direct.newValue
+    if (changes.intentional && typeof changes.intentional.newValue === 'number') {
+      const left=changes.intentional.newValue
+      settings.intentional=settings.active || left===0 ? left : undefined
+    }
+    if (!started) update()
+    else if (dialog.open && dialog.querySelector('h2')?.textContent==='End of Short'
+             && (fromYouTube?settings.intentional:settings.direct)===0) show(exhausted)
+  }
+  browser.storage.local.onChanged.addListener(balancesChanged)
   function finish() {
     if (fromYouTube && meter && meter.remaining <= 0) {
       meter = undefined
@@ -224,20 +243,28 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     clearTimeout(timer)
     if (!meter || !token) return undefined
     const {seconds} = meter.stop(performance.now())
-    const receipt = {token,total:meter.total}
+    const receipt = {token,total:meter.total,at:Date.now()}
     if (send && (seconds > 0 || release)) {
       const settledToken = token
       void browser.runtime.sendMessage({type:release ? 'release' : 'receipt', ...receipt}).then(result => {
         if (release || signal.aborted || token !== settledToken || !allowed || !meter) return
         if (!result?.ok) {
-          allowed.pause()
+          const video = allowed
           allowed = null
-          show('Playback paused', 'Play', () => {const video = document.querySelector<HTMLVideoElement>(selectors.player) ?? document.querySelector('video'); if(video) void start(video,true)})
+          const final = settle(false)
+          hold(video)
+          // A reset updates the same lease; settle the tail before asking for
+          // a fresh explicit Play. An invalid/revoked lease is never renewed silently.
+          if (result?.reason === 'reset' && final && final.total > receipt.total)
+            void browser.runtime.sendMessage({type:'receipt',...final}).catch(()=>{})
+          show('Playback paused','Play',()=>start(video,true))
         } else if (typeof result.remaining === 'number') meter.remaining = Math.min(meter.remaining,result.remaining)
       }).catch(() => {
         if (signal.aborted || token !== settledToken) return
-        allowed?.pause()
+        const video = allowed
         allowed = null
+        settle(false)
+        if (video) hold(video)
         show('Unable to record playback. Protection may be incomplete.')
       })
     }
@@ -315,12 +342,13 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     if (meter.remaining <= -30) {
       const video = allowed
       allowed = null
+      settle(true,true)
       hold(video)
       finish()
       return show(exhausted)
     }
     if (!warned && meter.remaining > 0 && meter.remaining <= 10 &&
-        (!Number.isFinite(allowed.duration) || (allowed.duration - allowed.currentTime) / allowed.playbackRate >= meter.remaining)) {
+        (startedAboveWarning || !Number.isFinite(allowed.duration) || (allowed.duration - allowed.currentTime) / allowed.playbackRate >= meter.remaining)) {
       warned = true
       warning.textContent = 'Your limit is near. Only this Short can finish.'
       document.body.append(warning)
@@ -338,7 +366,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       pendingToken = playToken
       const claim = await browser.runtime.sendMessage({type:'claim', token:playToken, id,
         bucket:fromYouTube ? 'intentional' : 'direct', duration:video.duration,
-        resume:resume && !!meter, total:resume && meter ? meter.total : 0}).catch(() => undefined)
+        resume:resume && !!meter, total:resume && meter ? meter.total : 0,due:resume ? playDue : undefined,base:resume ? playBase : 0}).catch(() => undefined)
       if (before !== revision || signal.aborted || document.hidden || !video.isConnected) {
         if (claim?.ok) void browser.runtime.sendMessage({type:'release',token:playToken,total:resume && meter ? meter.total : 0}).catch(() => {})
         return
@@ -353,7 +381,10 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       if (!resume || !meter) {
         meter = new PlaybackMeter(claim.remaining)
         warned = false
-      } else meter.remaining = Math.min(meter.remaining, claim.remaining)
+        startedAboveWarning = claim.remaining > 10
+      } else meter.remaining = playDue===claim.due ? Math.min(meter.remaining,claim.remaining) : claim.remaining
+      playDue=claim.due
+      playBase=claim.base ?? 0
       token = playToken
       selected.source = fromYouTube ? 'intentional' : 'direct'
       selected.search = search
@@ -366,8 +397,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       video.muted = original.get(video) ?? false
       video.play().catch(() => {
         if (!signal.aborted && video === allowed) {
-          hold(video)
           allowed = null
+          settle()
+          hold(video)
           show('Playback paused', 'Play', () => start(video, true))
         }
       })
@@ -379,6 +411,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     const backButton = dialog.querySelector('button')
     if (selected.source === 'direct' && backButton?.textContent === 'Go Back') backButton.remove()
     else if (selected.search && backButton) backButton.textContent = 'Back to Search'
+    else if (backButton && selected.source === 'intentional') backButton.textContent = history.length>1 ? 'Back to the previous page' : 'Back'
   }
 
   // A feed transition can replace both the URL and the media element.
@@ -483,6 +516,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
   }, 8000)
   signal.addEventListener('abort', () => {
     browser.runtime.onMessage.removeListener(modeChanged)
+    browser.storage.local.onChanged.removeListener(balancesChanged)
     if (leasePauseHandler === pauseForLease) leasePauseHandler = undefined
     if (viewingWarningHandler === interruptViewing) viewingWarningHandler = undefined
     closeViewingWarning()
