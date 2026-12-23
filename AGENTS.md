@@ -38,7 +38,7 @@ Use the Markdown masters. Skip ZIP and Word copies, unrelated milestones, genera
 
 Use [team assignments](team/README.md) for delegation. Read only your own role file. No paid fallback. Only Codex integrates changes. Keep the prototype separate from setup.
 
-Run agent tasks in the background through noninteractive CLI commands. Keep windows hidden and leave the desktop and browser alone unless UI interaction is necessary. Start only assigned work, collect results, and verify each claim before recording it as evidence. Keep Antigravity on standby. Do not start a persistent agent service.
+Run agent tasks in the background through noninteractive CLI commands. Keep windows hidden and leave the desktop and browser alone unless UI interaction is necessary. Start only assigned work, collect results, and verify each claim before recording it as evidence. Do not start a persistent agent service.
 
 ## Model budget
 
