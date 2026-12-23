@@ -255,7 +255,7 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
           hold(video)
           // A reset updates the same lease; settle the tail before asking for
           // a fresh explicit Play. An invalid/revoked lease is never renewed silently.
-          if (result?.reason === 'reset' && final && final.total > receipt.total)
+          if ((result?.reason === 'reset' || result?.reason === 'focus') && final && final.total > receipt.total)
             void browser.runtime.sendMessage({type:'receipt',...final}).catch(()=>{})
           show('Playback paused','Play',()=>start(video,true))
         } else if (typeof result.remaining === 'number') meter.remaining = Math.min(meter.remaining,result.remaining)

@@ -1,12 +1,26 @@
-// An opaque session lease coordinates normal and private tabs. It never contains
-// a URL, video id, title, or history. Serialize claims, receipts and revocation.
+// A session lease coordinates normal and private tabs. Only normal-window leases
+// may carry a video identifier for history; never store private IDs, titles or URLs.
 type PlaybackLease = {
-  tab: number, token: string, bucket: Allowance, due: number, total: number, qualified: boolean, dayBase?: number, normal?: boolean, videoId?: string
+  tab: number, token: string, bucket: Allowance, due: number, total: number, qualified: boolean, dayBase?: number, normal?: boolean, videoId?: string, grace?: boolean
 }
 type Receipt = {token: string, total: number, at?: number}
 type Claim = {token: string, bucket: Allowance, duration: number, resume: boolean, total: number, id?: string, due?: number, base?: number}
 async function getLease(): Promise<PlaybackLease | undefined> {
   return (await browser.storage.session.get('playbackLease')).playbackLease
+}
+async function suspendedPlays(): Promise<Record<string,PlaybackLease>> {
+  return (await browser.storage.session.get('suspendedPlays')).suspendedPlays ?? {}
+}
+async function forgetSuspended(tab:number, token?:string) {
+  const suspended=await suspendedPlays()
+  if (!suspended[tab] || (token && suspended[tab].token!==token)) return
+  delete suspended[tab]
+  await browser.storage.session.set({suspendedPlays:suspended})
+}
+async function dropIntentionalSuspensions() {
+  const suspended=await suspendedPlays()
+  for (const [tab,lease] of Object.entries(suspended)) if(lease.bucket==='intentional') delete suspended[tab]
+  await browser.storage.session.set({suspendedPlays:suspended})
 }
 async function foreground(tabId: number) {
   const tab = await browser.tabs.get(tabId).catch(() => undefined)
@@ -60,9 +74,13 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
 
 async function acceptReceipt(tab: number, receipt: Receipt, release = false) {
   const lease = await getLease()
-  if (!lease || lease.tab !== tab || lease.token !== receipt.token) return {ok:false}
+  if (!lease || lease.tab !== tab || lease.token !== receipt.token) {
+    if (release) await forgetSuspended(tab,receipt.token)
+    return {ok:false}
+  }
   const result = await recordReceipt(lease,receipt)
   if (release || (!result.ok && result.reason !== 'reset')) await browser.storage.session.remove('playbackLease')
+  if (!release && result.ok && !await foreground(tab)) return {...result,ok:false,reason:'focus'}
   return result
 }
 async function pauseLease(lease: PlaybackLease) {
@@ -87,6 +105,15 @@ async function claimPlayback(tab: number, request: Claim) {
   const same = owner?.tab === tab && owner?.token === request.token && owner?.bucket === request.bucket
   if (owner && !same) {
     if (!await pauseLease(owner)) return {ok:false,reason:'busy'}
+    const paused = await getLease()
+    if (paused && paused.tab!==tab && await browser.tabs.get(paused.tab).catch(()=>undefined)) {
+      const state=await balances()
+      const suspended=await suspendedPlays()
+      paused.grace=paused.due===state.due && state[paused.bucket]===0
+        && state[overrunKey(paused.bucket)]<30 && paused.total>(paused.dayBase ?? 0)
+      suspended[paused.tab]=paused
+      await browser.storage.session.set({suspendedPlays:suspended})
+    }
     await browser.storage.session.remove('playbackLease')
     owner = undefined
   }
@@ -97,13 +124,19 @@ async function claimPlayback(tab: number, request: Claim) {
     return {ok:false,reason:'mode'}
   if (request.bucket === 'intentional' && await getViewingWarning()) return {ok:false,reason:'warning'}
   const remaining = state[request.bucket]
+  const remembered=(await suspendedPlays())[tab]
+  const resumable=request.resume && remembered?.token===request.token && remembered.bucket===request.bucket && remembered.due===state.due ? remembered : undefined
   const sameDay = same && owner?.due === state.due
   const remainingWithGrace = remaining - state[overrunKey(request.bucket)]
-  if (remaining <= 0 && !(request.resume && sameDay && owner && owner.total>(owner.dayBase ?? 0) && remainingWithGrace > -30))
+  if (remaining <= 0 && !(request.resume && remainingWithGrace > -30 && ((sameDay && owner && owner.total>(owner.dayBase ?? 0)) || resumable?.grace===true)))
     return {ok:false,reason:'stop'}
   if (!request.resume && gate(remaining,request.duration) !== 'allow')
     return {ok:false,reason:'too-long'}
-  if (!sameDay) {
+  if (resumable) {
+    owner=resumable
+    // Claim reenables only this original play; a new play has a different token.
+    await browser.storage.session.set({playbackLease:owner})
+  } else if (!sameDay) {
     // Incognito must positively be known false before retaining an identifier.
     const source = await browser.tabs.get(tab).catch(()=>undefined)
     const normal = source?.incognito === false
@@ -114,6 +147,7 @@ async function claimPlayback(tab: number, request: Claim) {
     if (normal && typeof request.id === 'string' && /^[\w-]+$/.test(request.id)) owner.videoId=request.id
     await browser.storage.session.set({playbackLease:owner})
   }
+  await forgetSuspended(tab)
   return {ok:true, remaining:remainingWithGrace,due:state.due,base:owner?.dayBase ?? 0}
 }
 async function enforceForeground() {
@@ -124,3 +158,4 @@ browser.tabs.onActivated.addListener(() => {void serial(enforceForeground)})
 browser.windows.onFocusChanged.addListener(() => {void serial(enforceForeground)})
 // Keep a closed tab's lease until its final receipt or the next claim; the
 // latter detects the closed tab. This avoids dropping a late pagehide receipt.
+browser.tabs.onRemoved.addListener(id=>{void serial(()=>forgetSuspended(id))})
