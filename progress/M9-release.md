@@ -1,6 +1,6 @@
 # M9 · Firefox release
 
-#planned · #later · [Progress index](README.md) · Q08 and PRD release scope
+#in-progress · #later · [Progress index](README.md) · Q08 and PRD release scope
 
 ## Plan before execution
 
@@ -18,10 +18,10 @@ None recorded.
 
 ## What was implemented
 
-No changes recorded.
+Dot prepared native controls, regression gates and unsigned candidate packaging as applicable; see [overnight report](../docs/OVERNIGHT-REPORT.md) and [verification runbook](../docs/VERIFICATION-RUNBOOK.md).
 
 ## Verification
 
 Record the released version, public links and installation verification.
 
-**Results** — No checks run yet.
+**Results (Dot)** — compilation and local unit/package checks only; actual Firefox UI, performance, persistent installation and publication remain unverified.

@@ -1,6 +1,6 @@
 # M5 · Viewing warnings
 
-#planned · #later · [Progress index](README.md) · F11–F13, Q07 resolved
+#in-review · #later · [Progress index](README.md) · F11–F13, Q07 resolved
 
 ## Plan before execution
 
@@ -18,10 +18,10 @@ None recorded.
 
 ## What was implemented
 
-No changes recorded.
+Dot branch implements the planned production paths. See [overnight report](../docs/OVERNIGHT-REPORT.md) for commits and observed unit-test evidence. Real Firefox integration remains unverified.
 
 ## Verification
 
 Run A07 and A07a, including restart, threshold endpoints and reset.
 
-**Results** — No checks run yet.
+**Results (Dot)** — unit/background-fixture checks passed; integrated browser regression, live YouTube and persistent-profile checks remain blocked in the Dot environment. No release acceptance claimed.
