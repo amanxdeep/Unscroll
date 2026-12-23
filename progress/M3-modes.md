@@ -1,6 +1,6 @@
 # M3 · Strict and Intentional modes
 
-#planned · #later · [Progress index](README.md) · F01–F06, Q02, Q04
+#planned · #current · [Progress index](README.md) · F01–F06, Q02, Q04
 
 ## Plan before execution
 

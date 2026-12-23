@@ -10,6 +10,7 @@ const watch = 'Watch this one Short?'
 
 async function main() {
   const options = new firefox.Options().addArguments('-headless').setPageLoadStrategy('eager')
+    .setPreference('media.volume_scale', '0.0')
     .setPreference('media.autoplay.default', 5)
     .setPreference('media.autoplay.blocking_policy', 0)
   if (process.env.FIREFOX_BINARY) options.setBinary(process.env.FIREFOX_BINARY)
@@ -25,9 +26,11 @@ async function main() {
       const routeId = new URLSearchParams(location.search).get('v')
         ?? location.pathname.match(/^\/shorts\/([\w-]+)/)?.[1]
       return {
+        referrerPath: document.referrer ? new URL(document.referrer).pathname : null,
         route: location.pathname,
         routeId,
         playerId: player?.getVideoData?.()?.video_id,
+        ad: player?.classList.contains('ad-showing'),
         title: player?.getVideoData?.()?.title,
         canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
         og: document.querySelector('meta[property="og:url"]')?.content,
@@ -61,7 +64,7 @@ async function main() {
         if (state.routeId !== id) return
         if (expectedGate && state.gate === expectedGate &&
             (state.duration && state.paused && state.muted)) return state
-        if (!expectedGate && state.playerId === id && state.duration) return state
+        if (!expectedGate && state.playerId === id && state.duration && !state.ad) return state
       })
       const state = result ?? await snapshot()
       const classified = state.gate === watch || state.gate === 'Intentional Mode required' ||
@@ -87,6 +90,26 @@ async function main() {
       if (await visit(url)) {
         const state = await inspect(label, id, expectedGate)
         if (id === short && state) shortDuration = state.duration
+        if (label === 'Short native' && state) {
+          const press = name => driver.findElement(By.xpath('//dialog[@id="unscroll-gate"]//button[text()="'+name+'"]')).click()
+          await press('Watch')
+          const started = () => driver.executeScript('return [...document.querySelectorAll("video")].some(v=>!v.paused && v.currentTime>0)')
+          if (await waitFor(started,10000)) {
+            // Simulate a feed history change without opening a second video.
+            await driver.executeScript("history.pushState({}, '', '/shorts/forced-m2');document.dispatchEvent(new Event('yt-navigate-finish'))")
+            const stopped = await waitFor(async()=> (await snapshot()).gate === 'End of Short' && !await started(),6000)
+            if (!stopped) throw new Error('Feed change did not pause playback')
+            await press('Replay')
+            const restored = await waitFor(async()=> {
+              const now = await snapshot()
+              if (now.routeId !== short) return false
+              if (now.gate === 'Playback paused') await press('Play')
+              return started()
+            },30000)
+            if (!restored) throw new Error('Original Short did not resume after Replay: '+JSON.stringify(await snapshot()))
+            console.log('PASS live player recovery after simulated feed navigation')
+          } else console.log('INCONCLUSIVE live Watch did not start', await snapshot())
+        }
         if (id === regular && state && shortDuration && Math.abs(state.duration - shortDuration) > 15) {
           console.log('INCONCLUSIVE duration match', shortDuration, state.duration)
         }
@@ -95,26 +118,34 @@ async function main() {
       await driver.switchTo().window(mainTab)
     }
 
-    const search = youtube + '/results?search_query=NASA+space+shorts'
-    if (await visit(search)) {
-      const result = await waitFor(() => driver.executeScript(function () {
-        const links = Array.from(document.querySelectorAll('a[href^="/shorts/"]'))
-        if (!links.length || !document.querySelector('a[href^="/watch?"]')) return
-        const visible = links.filter(link => link.getClientRects().length > 0)
+    for (const route of ['/','/feed/subscriptions','/@NASA','/@NASA/shorts','/results?search_query=NASA+space+shorts']) {
+      if (!await visit(youtube + route)) continue
+      const layout = await waitFor(() => driver.executeScript(function () {
+        const all = css => Array.from(document.querySelectorAll(css))
+        if (all('a[href]').length < 20) return
+        const visible = el => el.getClientRects().length > 0
+        const links = all('a[href*="/shorts/"]')
+        if ((location.pathname === '/results' || location.pathname === '/@NASA') &&
+            !all('a[href^="/watch?"]').some(visible)) return
+        if ((location.pathname === '/results' || location.pathname.endsWith('/shorts')) && !links.length) return
+        const controls = all('yt-tab-shape, button[role=tab], ytd-mini-guide-entry-renderer, ytd-guide-entry-renderer')
+          .filter(el => el.textContent.trim() === 'Shorts')
+        if (!links.length && !controls.length) return
         return {
-          links: links.length,
-          visible: visible.length,
-          example: visible[0]?.closest('ytd-video-renderer,ytm-shorts-lockup-view-model,yt-lockup-view-model,ytd-reel-shelf-renderer')?.localName,
-          regular: [...document.querySelectorAll('a[href^="/watch?"]')].some(link => link.getClientRects().length > 0),
+          links: links.length, controls: controls.length,
+          exposed: [...links,...controls].filter(visible).map(el => el.localName),
+          regular: all('a[href^="/watch?"]').filter(visible).length,
           reveal: !!document.getElementById('unscroll-reveal')
         }
-      }))
-      if (!result) console.log('INCONCLUSIVE no mixed public search results')
-      else {
-        const ok = !result.visible && !result.reveal && result.regular
-        console.log(ok ? 'PASS' : 'FAIL', 'Strict search', result)
-        if (!ok) process.exitCode = 1
+      }),25000)
+      if (!layout) {
+        console.log('INCONCLUSIVE no Shorts surfaces', route)
+        continue
       }
+      const mixed = route.startsWith('/results') || route === '/@NASA'
+      const ok = !layout.exposed.length && !layout.reveal && (!mixed || layout.regular)
+      console.log(ok ? 'PASS' : 'FAIL', route, layout)
+      if (!ok) process.exitCode = 1
     }
 
     const course = 'https://www.youtube.com/watch?v=nykOeWgQcHM&list=PLUl4u3cNGP63WbdFxL8giv4yhgdMGaZNA'

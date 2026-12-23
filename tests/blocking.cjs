@@ -3,12 +3,26 @@ const assert = require('node:assert/strict')
 const http = require('node:http')
 const { once } = require('node:events')
 const { By } = require('selenium-webdriver')
+const { Pointer } = require('selenium-webdriver/lib/input')
 const profile = require('./profile.cjs')
+
+async function swipe(driver) {
+  const finger = new Pointer('touchscreen', Pointer.Type.TOUCH)
+  await driver.actions().insert(finger,
+    finger.move({x:150,y:330,duration:0}), finger.press(),
+    finger.move({x:150,y:80,duration:350}), finger.release()).perform()
+}
 
 const server = http.createServer((req, res) => {
   res.setHeader('Content-Type','text/html; charset=utf-8')
   res.end(`<!doctype html><body>
     <ytd-guide-entry-renderer id="nav"><a href="/shorts">Shorts</a></ytd-guide-entry-renderer>
+    <ytd-mini-guide-entry-renderer id="mini"><a title="Shorts">Shorts</a></ytd-mini-guide-entry-renderer>
+    <yt-tab-shape role="tab" tab-title="Shorts" id="tab">Shorts</yt-tab-shape>
+    <yt-tab-shape role="tab" tab-title="Videos" id="videos">Videos</yt-tab-shape>
+    <ytd-feed-filter-chip-bar-renderer><button role="tab" id="chip">Shorts</button>
+      <button role="tab" id="other">Videos</button></ytd-feed-filter-chip-bar-renderer>
+    <ytd-compact-video-renderer id="suggestion"><a href="https://www.youtube.com/shorts/first">Short</a></ytd-compact-video-renderer>
     <ytd-rich-item-renderer id="card"><a href="/shorts/first">Short</a></ytd-rich-item-renderer>
     <ytd-rich-item-renderer id="lesson"><a href="/watch?v=lecture">Course</a></ytd-rich-item-renderer>
     <ytd-comment-thread-renderer><a id="comment" href="/shorts/first">Shared in a comment</a></ytd-comment-thread-renderer>
@@ -19,6 +33,8 @@ const server = http.createServer((req, res) => {
     <button id="navigation-button-down">Next Short</button>
     <button id="navigation-button-up">Previous Short</button>
     <script>
+      window.swipes = 0
+      document.addEventListener('touchmove', () => window.swipes++, {passive:true})
       const video = document.querySelector('video')
       const canvas = document.createElement('canvas')
       video.srcObject = canvas.captureStream(10)
@@ -44,10 +60,13 @@ async function main() {
       const video = 'document.querySelector("video")'
       for (const route of ['/', '/feed/subscriptions', '/@course', '/watch?v=lecture','/results?search_query=x']) {
         await visit(route)
-        for (const id of ['card','nav','shelf','result','unscroll-reveal']) assert.equal(await visible(id),false, route+' '+id)
+        for (const id of ['card','nav','mini','tab','chip','suggestion','shelf','result','unscroll-reveal']) assert.equal(await visible(id),false, route+' '+id)
+        assert.ok(await visible('other') && await visible('videos'))
         assert.ok(await visible('lesson') && await visible('comment'))
       }
       console.log('PASS M2 Strict mode hides Shorts shelves, cards, search results and navigation')
+      await swipe(driver)
+      assert.ok(await js('window.swipes > 0'), 'positive touch control')
       await visit('/lab')
       await lab({settings:{intentional:60, autoplay:true}})
       await visit('/results?search_query=one')
@@ -61,6 +80,10 @@ async function main() {
       assert.equal(await visible('result'),false)
       await driver.executeScript("document.querySelector('ytd-search').insertAdjacentHTML('beforeend','<ytd-video-renderer id=late><a href=/shorts/later>Later</a></ytd-video-renderer>')")
       assert.equal(await visible('late'),false)
+      await driver.executeScript("document.getElementById('other').textContent='Shorts'")
+      await driver.wait(async()=>!(await visible('other')),3000,'Reused filter still visible')
+      await driver.executeScript("document.getElementById('other').textContent='Videos'")
+      await driver.wait(()=>visible('other'),3000,'Reused non-Shorts filter hidden')
       console.log('PASS M2 Intentional reveal is search-only and resets for new queries and late results')
       await change('/shorts/first')
       await driver.wait(async()=>await title()==='Play this Short?',10000)
@@ -70,13 +93,30 @@ async function main() {
       assert.equal(await visible('navigation-button-down'),false)
       await driver.executeScript(video+'.loop=true')
       await driver.wait(()=>js('!'+video+'.loop'),3000,'Site re-enabled looping')
+      await swipe(driver)
+      assert.equal(await js('window.swipes'),0,'Swipe reached the feed')
+      console.log('PASS WebDriver touch blocked on Short and allowed on regular page')
       await change('/shorts/second')
       await driver.wait(async()=>await title()==='End of Short',5000,'Feed advanced')
       assert.ok(await js(video+'.paused'))
+      const replay = async () => {
+        await driver.findElement(By.xpath('//button[text()="Replay"]')).click()
+        await driver.wait(() => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),10000,'Replay failed to start original clip')
+      }
+      await replay()
       await change('/watch?v=lecture')
       await driver.executeScript(video+'.play()')
       await driver.wait(()=>js('!'+video+'.paused && !document.querySelector("#unscroll-gate")'),5000)
       assert.equal(await js('window.dispatchEvent(new WheelEvent("wheel",{cancelable:true}))'),true)
+      await visit('/shorts/first')
+      await driver.wait(async()=>await title()==='Watch this one Short?',10000)
+      await driver.findElement(By.xpath('//button[text()="Watch"]')).click()
+      await driver.wait(()=>js('!'+video+'.paused'),5000)
+      await change('/shorts/second')
+      await driver.wait(async()=>await title()==='End of Short',5000)
+      await driver.executeScript(video+".dispatchEvent(new Event('durationchange'))")
+      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay'])
+      await replay()
       console.log('PASS M2 new Shorts blocked on in-page navigation, regular playback and scrolling restored')
     })
   } finally { server.close() }

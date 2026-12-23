@@ -38,3 +38,11 @@ test('check balance first, allow at most 30 seconds of predicted overrun', () =>
   assert.equal(gate(0, NaN), 'stop')
   assert.equal(gate(0, 91), 'stop')
 })
+
+test('watch self-referrals preserve the original entry route', () => {
+  const self = root + '/watch?v=abc&feature=share'
+  assert.equal(internal(self, false, false, 'abc'), false)
+  assert.equal(internal(self, false, false, 'other'), true)
+  assert.equal(internal(self, true, false, 'abc'), true)
+  assert.equal(internal(root+'/results?v=abc', false, false, 'abc'), true)
+})

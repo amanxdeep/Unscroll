@@ -9,6 +9,7 @@ async function profile(autoplay, run) {
   let driver
   try {
     const options = new firefox.Options().addArguments('-headless')
+      .setPreference('dom.w3c_touch_events.enabled', 1)
       .setPreference('media.autoplay.default', autoplay)
       .setPreference('media.autoplay.blocking_policy', 0)
     if (process.env.FIREFOX_BINARY) options.setBinary(process.env.FIREFOX_BINARY)

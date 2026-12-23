@@ -22,7 +22,12 @@ function internal(referrer: string, youtubeOpener: boolean, sameDocument: boolea
   if (sameDocument || youtubeOpener) return true
   if (!URL.canParse(referrer)) return false
   // A fresh Firefox visit may redirect through the very same Short.
-  return onYouTube(new URL(referrer)) && identify(referrer, []) !== id
+  const source = new URL(referrer)
+  return onYouTube(source) && routeVideo(source) !== id
+}
+
+function routeVideo(url: URL) {
+  return url.pathname === '/watch' ? url.searchParams.get('v') : identify(url.href, [])
 }
 
 function gate(remaining: number, duration: number) {

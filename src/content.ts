@@ -1,4 +1,5 @@
 interface Settings {
+  replay?: 'direct' | 'intentional'
   youtubeOpener: boolean
   search: boolean
   intentional?: number
@@ -7,7 +8,13 @@ interface Settings {
 
 let active: AbortController | undefined
 let currentId: string | null = null
-let selectedClip: string | null = null
+interface ClipSelection {
+  id: string
+  url: string
+  source?: 'direct' | 'intentional'
+  search: boolean
+}
+let selectedClip: ClipSelection | null = null
 let previous = location.href
 let navigated = false
 let searchSource = false
@@ -39,12 +46,36 @@ function syncSearch() {
   })
 }
 
+// Some YouTube filters are text-only buttons. Observe just the small control bars.
+function markControls(root: Element) {
+  for (const el of root.querySelectorAll(selectors.control)) {
+    el.toggleAttribute('data-unscroll-short-control', el.textContent?.trim() === 'Shorts')
+  }
+}
+const controls = new MutationObserver(records => {
+  const changed = new Set<Element>()
+  for (const {target} of records) {
+    const root = (target instanceof Element ? target : target.parentElement)?.closest(selectors.controls)
+    if (root) changed.add(root)
+  }
+  changed.forEach(markControls)
+})
+function watchControls() {
+  controls.disconnect()
+  for (const root of document.querySelectorAll(selectors.controls)) {
+    markControls(root)
+    controls.observe(root, {childList:true, characterData:true, subtree:true})
+  }
+}
+
 function scan() {
   syncSearch()
   if (location.href !== previous) {
-    navigated = true
-    if (new URL(previous).pathname !== location.pathname) {
-      searchSource = new URL(previous).pathname === '/results'
+    const before = new URL(previous)
+    const priorId = routeVideo(before)
+    if (!priorId || priorId !== routeVideo(new URL(location.href))) {
+      navigated = true
+      searchSource = before.pathname === '/results'
     }
   }
   previous = location.href
@@ -57,13 +88,13 @@ function scan() {
   if (!id) selectedClip = null
   if (id) {
     active = new AbortController()
-    selectedClip ??= location.href
+    selectedClip ??= {id, url:location.href, search:false}
     guard(active.signal, id, selectedClip)
   }
 }
 
-function guard(signal: AbortSignal, id: string, selected: string) {
-  const advanced = selected !== location.href
+function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
+  const advanced = selected.id !== id
   const loopGuard = new MutationObserver(records => {
     for (const {target} of records) {
       if (target === allowed && allowed?.loop) allowed.loop = false
@@ -104,6 +135,15 @@ function guard(signal: AbortSignal, id: string, selected: string) {
   }
   function show(text: string, label?: string, run?: () => void) {
     if (!document.body || signal.aborted) return
+    // Repeated media events should not detach the focused consent button.
+    if (dialog.open && dialog.firstElementChild?.textContent === text) {
+      const last = dialog.lastElementChild
+      if (!run) return
+      if (last instanceof HTMLButtonElement && last.textContent === label) {
+        last.onclick = run
+        return
+      }
+    }
     const heading = document.createElement('h2')
     heading.textContent = text
     dialog.replaceChildren(heading, button('Go Back', back))
@@ -149,7 +189,7 @@ function guard(signal: AbortSignal, id: string, selected: string) {
   async function start(video: HTMLVideoElement, resume = false) {
     if (signal.aborted || document.hidden || !video.isConnected) return
     if (!resume) {
-      const fresh: Settings | undefined = await browser.runtime.sendMessage('entry').catch(() => undefined)
+      const fresh: Settings | undefined = await browser.runtime.sendMessage({type:'entry', id}).catch(() => undefined)
       if (!fresh) return show('Unable to check this Short')
       if (signal.aborted || document.hidden || !video.isConnected) return
       const left = fromYouTube ? fresh.intentional : fresh.direct
@@ -158,6 +198,8 @@ function guard(signal: AbortSignal, id: string, selected: string) {
       if (gate(left, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
       meter = new PlaybackMeter(left)
     }
+    selected.source = fromYouTube ? 'intentional' : 'direct'
+    selected.search = search
     allowed = video
     started = true
     dialog.close()
@@ -172,15 +214,34 @@ function guard(signal: AbortSignal, id: string, selected: string) {
       }
     })
   }
+  function endScreen(replay: () => void) {
+    show('End of Short', 'Replay', replay)
+    const backButton = dialog.querySelector('button')
+    if (selected.source === 'direct' && backButton?.textContent === 'Go Back') backButton.remove()
+    else if (selected.search && backButton) backButton.textContent = 'Back to Search'
+  }
+
+  // A feed transition can replace both the URL and the media element.
+  // Carry one explicit Replay across the reload, scoped to this tab and video.
+  async function recover() {
+    const ok = await browser.runtime.sendMessage({
+      type:'link', id:selected.id, replay:selected.source, search:selected.search
+    }).catch(() => false)
+    if (signal.aborted) return
+    if (ok) location.replace(selected.url)
+    else show('Unable to restore this Short')
+  }
+
   function update() {
     if (signal.aborted || started) return
     const video = document.querySelector<HTMLVideoElement>(selectors.player) ?? document.querySelector('video')
     if (video) hold(video)
-    if (advanced) {
-      show('End of Short', 'Replay', () => location.replace(selected))
-      return
-    }
     if (!settings) return
+    if (advanced) {
+      if (!selected.source) return show('Next Short blocked')
+      if ((settings[selected.source] ?? 0) <= 0) return show(exhausted)
+      return endScreen(recover)
+    }
     const balance = fromYouTube ? settings.intentional : settings.direct
     if (balance === undefined) return show('Intentional Mode required')
     if (balance <= 0) return show(exhausted)
@@ -191,6 +252,10 @@ function guard(signal: AbortSignal, id: string, selected: string) {
     }
     if (video.error) return show('Unable to load this Short')
     if (gate(balance, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
+    if (settings.replay) {
+      settings.replay = undefined
+      return start(video)
+    }
     show(fromYouTube ? 'Play this Short?' : 'Watch this one Short?', fromYouTube ? 'Play' : 'Watch', () => start(video))
   }
 
@@ -223,9 +288,7 @@ function guard(signal: AbortSignal, id: string, selected: string) {
     settle()
     warning.remove()
     if (meter && meter.remaining <= 0) return show(exhausted)
-    show('End of Short', 'Replay', () => start(video))
-    if (!fromYouTube) dialog.querySelector('button')?.remove()
-    else if (search) dialog.querySelector('button')!.textContent = 'Back to Search'
+    endScreen(() => start(video))
   }, capture)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && allowed) {
@@ -264,11 +327,11 @@ function guard(signal: AbortSignal, id: string, selected: string) {
     for (const [video, muted] of original) video.muted = muted
   })
   update()
-  browser.runtime.sendMessage('entry').then((value: Settings) => {
+  browser.runtime.sendMessage({type:'entry', id}).then((value: Settings) => {
     if (signal.aborted) return
     settings = value
     search = searchSource || value.search || (URL.canParse(document.referrer) && new URL(document.referrer).pathname === '/results')
-    fromYouTube = internal(document.referrer, value.youtubeOpener, navigated, id)
+    fromYouTube = value.replay ? value.replay === 'intentional' : internal(document.referrer, value.youtubeOpener, navigated, id)
     update()
   }).catch(() => show('Unable to check this Short'))
 }
@@ -285,9 +348,14 @@ document.addEventListener('click', event => {
 scan()
 document.addEventListener('loadstart', scan, true)
 document.addEventListener('DOMContentLoaded', scan)
+document.addEventListener('DOMContentLoaded', watchControls)
+document.addEventListener('yt-navigate-finish', watchControls)
+document.addEventListener('yt-page-data-updated', watchControls)
+window.addEventListener('pageshow', watchControls)
 document.addEventListener('yt-navigate-finish', scan)
 window.addEventListener('popstate', scan)
 window.addEventListener('pagehide', () => {
+  controls.disconnect()
   active?.abort()
   selectedClip = null
   currentId = null
