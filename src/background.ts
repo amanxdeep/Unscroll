@@ -32,6 +32,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
     setTimeout(() => { if (links.get(tabId) === hint) links.delete(tabId) }, 5000)
     return
   }
+  if (message === 'canReveal') {
+    return browser.storage.session.get('intentional').then(state => state.intentional > 0)
+  }
   if (message === 'entry') return entry(sender.tab)
   if (message?.type === 'charge' && ['direct','intentional'].includes(message.bucket)
       && Number.isFinite(message.seconds) && message.seconds > 0) {

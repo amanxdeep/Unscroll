@@ -7,7 +7,6 @@ const short = 'SUoZGi3LMIE'
 const regular = process.env.UNSCROLL_REGULAR_ID || 'hD6q5fAvLuQ'
 const youtube = 'https://www.youtube.com'
 const watch = 'Watch this one Short?'
-const internal = 'Intentional Mode required'
 
 async function main() {
   const options = new firefox.Options().addArguments('-headless').setPageLoadStrategy('eager')
@@ -61,11 +60,11 @@ async function main() {
         const state = await snapshot()
         if (state.routeId !== id) return
         if (expectedGate && state.gate === expectedGate &&
-            (expectedGate === internal || (state.duration && state.paused && state.muted))) return state
+            (state.duration && state.paused && state.muted)) return state
         if (!expectedGate && state.playerId === id && state.duration) return state
       })
       const state = result ?? await snapshot()
-      const classified = state.gate === watch || state.gate === internal ||
+      const classified = state.gate === watch || state.gate === 'Intentional Mode required' ||
         state.gate === 'This Short is too long for today’s limit.'
       const fail = state.routeId === id && (
         (classified && state.gate !== expectedGate) ||
@@ -97,30 +96,24 @@ async function main() {
     }
 
     const search = youtube + '/results?search_query=NASA+space+shorts'
-    const target = By.css('a[href^="/shorts/"]')
-    for (const child of [true, false]) {
-      if (!await visit(search)) continue
-      const link = await waitFor(async () => {
-        for (const a of await driver.findElements(target)) if (await a.isDisplayed()) return a
-      })
-      if (!link) {
-        console.log('INCONCLUSIVE no visible Shorts in public search results')
-        break
-      }
-      const id = new URL(await link.getAttribute('href')).pathname.split('/')[2]
-      if (child) {
-        await driver.actions().move({origin:link}).press(1).release(1).perform()
-        const handle = await waitFor(async () => (await driver.getAllWindowHandles()).find(h => h !== mainTab), 8000)
-        if (!handle) {
-          console.log('INCONCLUSIVE no new tab after middle click')
-          continue
+    if (await visit(search)) {
+      const result = await waitFor(() => driver.executeScript(function () {
+        const links = Array.from(document.querySelectorAll('a[href^="/shorts/"]'))
+        if (!links.length || !document.querySelector('a[href^="/watch?"]')) return
+        const visible = links.filter(link => link.getClientRects().length > 0)
+        return {
+          links: links.length,
+          visible: visible.length,
+          example: visible[0]?.closest('ytd-video-renderer,ytm-shorts-lockup-view-model,yt-lockup-view-model,ytd-reel-shelf-renderer')?.localName,
+          regular: [...document.querySelectorAll('a[href^="/watch?"]')].some(link => link.getClientRects().length > 0),
+          reveal: !!document.getElementById('unscroll-reveal')
         }
-        await driver.switchTo().window(handle)
-      } else await link.click()
-      await inspect(child ? 'Search new tab' : 'Search same tab', id, internal)
-      if (child) {
-        await driver.close()
-        await driver.switchTo().window(mainTab)
+      }))
+      if (!result) console.log('INCONCLUSIVE no mixed public search results')
+      else {
+        const ok = !result.visible && !result.reveal && result.regular
+        console.log(ok ? 'PASS' : 'FAIL', 'Strict search', result)
+        if (!ok) process.exitCode = 1
       }
     }
 

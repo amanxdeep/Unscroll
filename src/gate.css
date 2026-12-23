@@ -35,3 +35,30 @@ html:has(#unscroll-gate) :is(#navigation-button-up, #navigation-button-down) { d
   font: 16px system-ui, sans-serif;
   pointer-events: none;
 }
+
+/* Hide discovery surfaces before paint, including items added by infinite scroll.
+   Keep ordinary links in comments, descriptions and course lists intact. */
+:is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer, yt-tab-shape, ytm-pivot-bar-item-renderer):has(a[href$="/shorts"], a[href^="/shorts/"]),
+:is(ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts], ytd-reel-item-renderer,
+    ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytm-reel-shelf-renderer,
+    ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+    :is(ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer,
+        yt-lockup-view-model, ytd-compact-video-renderer, ytm-video-with-context-renderer):has(a[href^="/shorts/"])
+):not(html[data-unscroll-reveal] :is(ytd-search, ytm-search) *) {
+  display: none !important;
+}
+
+#unscroll-reveal {
+  position: fixed;
+  z-index: 2100;
+  right: 24px;
+  bottom: 24px;
+  background: #ffcd75;
+  color: #231b0a;
+  border: 1px solid #705424;
+  border-radius: 24px;
+  padding: 11px 20px;
+  font: 600 15px system-ui, sans-serif;
+  cursor: pointer;
+}
+#unscroll-reveal:focus-visible { outline: 3px solid #116342; outline-offset: 3px; }

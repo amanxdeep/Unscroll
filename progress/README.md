@@ -2,7 +2,7 @@
 
 [Agent guide](../AGENTS.md) · Read the current log only unless the task requires another file.
 
-**Next** — [M2 Shorts blocking and isolation](M2-blocking.md). See the [M1 results](M1-firefox-prototype.md#verification) for detection gaps.
+**In review** — [M2 Shorts blocking and isolation](M2-blocking.md). See the [M1 results](M1-firefox-prototype.md#verification) for detection gaps.
 
 #reference · The [PRD](../PRD.md) and [SRS](../Unscroll-SRS/README.md) define the requirements. These logs track execution. The individual plans expand the grouped PRD milestones and can change as evidence comes in.
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [M0 · Requirements baseline](M0-baseline.md) | #done | #archive |
 | [M1 · Firefox prototype](M1-firefox-prototype.md) | #done | #archive |
-| [M2 · Shorts blocking and isolation](M2-blocking.md) | #planned | #current |
+| [M2 · Shorts blocking and isolation](M2-blocking.md) | #in-review | #current |
 | [M3 · Strict and Intentional modes](M3-modes.md) | #planned | #later |
 | [M4 · Daily limits and playback](M4-accounting.md) | #planned | #later |
 | [M5 · Viewing warnings](M5-warnings.md) | #planned | #later |

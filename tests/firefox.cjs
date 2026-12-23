@@ -195,6 +195,7 @@ async function run(origin, pref) {
     }
 
     for (const source of [results, comments]) {
+      // A stale M1 autoplay preference must never bypass Q01.
       await settings({intentional:60,autoplay:true})
       await visit(source)
       await link('Same tab')

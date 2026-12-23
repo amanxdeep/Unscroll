@@ -7,11 +7,40 @@ interface Settings {
 
 let active: AbortController | undefined
 let currentId: string | null = null
+let selectedClip: string | null = null
 let previous = location.href
 let navigated = false
 let searchSource = false
 
+// Keep reveal state scoped to this document and this exact search query.
+let query: string | null = null
+const reveal = document.createElement('button')
+reveal.id = 'unscroll-reveal'
+reveal.type = 'button'
+reveal.onclick = () => {
+  const visible = document.documentElement.toggleAttribute('data-unscroll-reveal')
+  reveal.textContent = visible ? 'Hide Shorts' : 'Show Shorts'
+  reveal.setAttribute('aria-pressed', String(visible))
+}
+
+function syncSearch() {
+  if (!document.body) return
+  const next = location.pathname === '/results' ? new URLSearchParams(location.search).get('search_query') : null
+  if (next === query) return
+  query = next
+  reveal.remove()
+  document.documentElement.removeAttribute('data-unscroll-reveal')
+  if (!query) return
+  browser.runtime.sendMessage('canReveal').then(enabled => {
+    if (!enabled || query !== next) return
+    reveal.textContent = 'Show Shorts'
+    reveal.setAttribute('aria-pressed', 'false')
+    document.body.append(reveal)
+  })
+}
+
 function scan() {
+  syncSearch()
   if (location.href !== previous) {
     navigated = true
     if (new URL(previous).pathname !== location.pathname) {
@@ -25,13 +54,21 @@ function scan() {
   if (currentId === id) return
   active?.abort()
   currentId = id
+  if (!id) selectedClip = null
   if (id) {
     active = new AbortController()
-    guard(active.signal, id)
+    selectedClip ??= location.href
+    guard(active.signal, id, selectedClip)
   }
 }
 
-function guard(signal: AbortSignal, id: string) {
+function guard(signal: AbortSignal, id: string, selected: string) {
+  const advanced = selected !== location.href
+  const loopGuard = new MutationObserver(records => {
+    for (const {target} of records) {
+      if (target === allowed && allowed?.loop) allowed.loop = false
+    }
+  })
   const capture = { capture: true, signal }
   const dialog = document.createElement('dialog')
   dialog.id = 'unscroll-gate'
@@ -125,6 +162,7 @@ function guard(signal: AbortSignal, id: string) {
     started = true
     dialog.close()
     video.loop = false
+    loopGuard.observe(video, {attributes:true, attributeFilter:['loop']})
     video.muted = original.get(video) ?? false
     video.play().catch(() => {
       if (!signal.aborted && video === allowed) {
@@ -138,6 +176,10 @@ function guard(signal: AbortSignal, id: string) {
     if (signal.aborted || started) return
     const video = document.querySelector<HTMLVideoElement>(selectors.player) ?? document.querySelector('video')
     if (video) hold(video)
+    if (advanced) {
+      show('End of Short', 'Replay', () => location.replace(selected))
+      return
+    }
     if (!settings) return
     const balance = fromYouTube ? settings.intentional : settings.direct
     if (balance === undefined) return show('Intentional Mode required')
@@ -216,6 +258,7 @@ function guard(signal: AbortSignal, id: string) {
     settle()
     allowed?.pause()
     warning.remove()
+    loopGuard.disconnect()
     clearTimeout(metadataTimeout)
     dialog.remove()
     for (const [video, muted] of original) video.muted = muted
@@ -246,6 +289,10 @@ document.addEventListener('yt-navigate-finish', scan)
 window.addEventListener('popstate', scan)
 window.addEventListener('pagehide', () => {
   active?.abort()
+  selectedClip = null
   currentId = null
+  query = null
+  reveal.remove()
+  document.documentElement.removeAttribute('data-unscroll-reveal')
 })
 window.addEventListener('pageshow', scan)

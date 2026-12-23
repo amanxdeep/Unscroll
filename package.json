@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc && node build.cjs",
     "test": "npm run build && node --test tests/*.test.cjs",
-    "test:firefox": "npm run build && node tests/firefox.cjs && node tests/limits.cjs",
+    "test:firefox": "npm run build && node tests/blocking.cjs && node tests/firefox.cjs && node tests/limits.cjs",
     "test:live": "npm run build && node tests/live.cjs"
   },
   "devDependencies": {
