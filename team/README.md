@@ -19,3 +19,7 @@ Codex coordinates integration and M1.5 (single-clip isolation and playlists). On
 | Antigravity IDE | No verified free model | #standby · user request | [Workspace instructions](../.agents/rules/unscroll.md), no requests |
 
 These are point-in-time results. Do not retry blocked agents automatically. Use Codex for uncovered cases. Reviewers receive only synthetic cases and return advice. A successful model reply does not verify Firefox behavior.
+
+## Dispatch order
+
+Use [the model budget](../AGENTS.md#model-budget). Assign routine reviews to Kilo Lightning. Goose Ultra is available by exception for difficult cases only. Skip unnecessary calls even when a model is free.

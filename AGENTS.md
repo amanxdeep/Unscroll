@@ -39,3 +39,10 @@ Use the Markdown masters. Skip ZIP and Word copies, unrelated milestones, genera
 Use [team assignments](team/README.md) for delegation. Read only your own role file. No paid fallback. Only Codex integrates changes. Keep the prototype separate from setup.
 
 Run agent tasks in the background through noninteractive CLI commands. Keep windows hidden and leave the desktop and browser alone unless UI interaction is necessary. Start only assigned work, collect results, and verify each claim before recording it as evidence. Keep Antigravity on standby. Do not start a persistent agent service.
+
+## Model budget
+
+- Use local checks for deterministic work. Skip model calls for routine file operations, arithmetic and formatting.
+- For delegated work, use the smallest capable verified free model. Start with Kilo Lightning for routine reviews. Send only the relevant case and request a short answer. Avoid duplicate reviews.
+- Reserve large or top-tier models, including Goose Ultra, for consequential ambiguity or a concrete failure that cheaper checks cannot resolve. Record the reason before escalating.
+- Check free availability before dispatch. Stop on quota or credit errors. No paid fallback, automatic retries, subscriptions or top-ups. This policy applies to project dispatch and does not change the host chat model.
