@@ -31,7 +31,7 @@ Restore Strict Mode after five minutes of background inactivity, when the last Y
 
 ### F07 — Playback across tabs
 
-Allow one playing Short across tabs. Pause it when the viewer leaves the tab or starts another Short. Returning to a tab requires pressing Play. Direct-link clips start immediately on **Watch**. First-open playback for search results and other internal YouTube links remains open under Q01. Paused or background time never uses an allowance.
+Allow one playing Short across tabs. Pause it when the viewer leaves the tab or starts another Short. Returning to a tab requires pressing Play. Direct-link clips start immediately on **Watch**. **Q01 resolved.** In Intentional Mode, Shorts opened from search results or elsewhere inside YouTube stay paused and silent until **Play**. Paused or background time never uses an allowance.
 
 ### F08 — End of playback
 

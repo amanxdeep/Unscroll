@@ -194,31 +194,27 @@ async function run(origin, pref) {
       // Keep the survivor as the primary tab for the remaining cases.
     }
 
-    for (const autoplay of [false, true]) {
-      for (const source of [results, comments]) {
-        await settings({intentional:60,autoplay})
-        await visit(source)
-        console.log('case',pref,autoplay,source)
-        await link('Same tab')
-        if (!autoplay) await prompt(play)
-        else if (pref !== 0) await prompt(paused)
-        if (!autoplay || pref !== 0) await click('Play')
-        await playing()
-        if (pref === 0 && source === results && !autoplay) {
-          await seekEnd()
-          await prompt(end, 1)
-          await click('Back to Search')
-          assert.equal(await driver.getCurrentUrl(),origin + results)
-        }
-        if (pref === 0 && source === comments && !autoplay) {
-          await seekEnd()
-          await prompt(end, 1)
-          await click('Go Back')
-          assert.equal(await driver.getCurrentUrl(),origin + comments)
-        }
+    for (const source of [results, comments]) {
+      await settings({intentional:60,autoplay:true})
+      await visit(source)
+      await link('Same tab')
+      await prompt(play)
+      await click('Play')
+      await playing()
+      if (pref === 0 && source === results) {
+        await seekEnd()
+        await prompt(end, 1)
+        await click('Back to Search')
+        assert.equal(await driver.getCurrentUrl(),origin + results)
       }
-      console.log(`PASS M1.6 search and comments with extension autoplay ${autoplay}, Firefox pref ${pref}`)
+      if (pref === 0 && source === comments) {
+        await seekEnd()
+        await prompt(end, 1)
+        await click('Go Back')
+        assert.equal(await driver.getCurrentUrl(),origin + comments)
+      }
     }
+    console.log('PASS Q01 manual Play even with legacy autoplay enabled, Firefox pref',pref)
 
     if (pref === 0) {
       await settings({intentional:60,autoplay:false})

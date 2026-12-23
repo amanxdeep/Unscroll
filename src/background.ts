@@ -63,13 +63,12 @@ async function entry(tab: browser.tabs.Tab) {
   const opener = tab.id !== undefined && newTabs.has(tab.id) ? tab.openerTabId : undefined
   const parent = opener === undefined ? undefined : await browser.tabs.get(opener).catch(() => undefined)
   await pending
-  const state = await browser.storage.session.get(['intentional','direct','autoplay'])
+  const state = await browser.storage.session.get(['intentional','direct'])
   const source = parent?.url && URL.canParse(parent.url) ? new URL(parent.url) : undefined
   return {
     youtubeOpener: !!clicked || (!!source && onYouTube(source)),
     search: !!(clicked && hint.search) || source?.pathname === '/results',
     intentional: state.intentional,
-    direct: state.direct ?? 300,
-    autoplay: state.autoplay === true
+    direct: state.direct ?? 300
   }
 }

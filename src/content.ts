@@ -3,7 +3,6 @@ interface Settings {
   search: boolean
   intentional?: number
   direct: number
-  autoplay: boolean
 }
 
 let active: AbortController | undefined
@@ -150,10 +149,6 @@ function guard(signal: AbortSignal, id: string) {
     }
     if (video.error) return show('Unable to load this Short')
     if (gate(balance, video.duration) === 'too-long') return show('This Short is too long for today’s limit.')
-    if (fromYouTube && settings.autoplay && !document.hidden) {
-      started = true
-      return start(video)
-    }
     show(fromYouTube ? 'Play this Short?' : 'Watch this one Short?', fromYouTube ? 'Play' : 'Watch', () => start(video))
   }
 
