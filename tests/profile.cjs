@@ -40,13 +40,15 @@ async function profile(autoplay, run) {
         browser.runtime.onMessage.addListener((msg,sender) => {
           if (!msg.lab || sender.url !== ${JSON.stringify(origin+'/lab')}) return
           return (async () => {
-            const {settings,open,restore} = msg.lab
+            const {settings,open,restore,openPage} = msg.lab
+            if (['settings.html','history.html'].includes(openPage)) await browser.tabs.create({url:browser.runtime.getURL(openPage),active:false})
             if (msg.lab.popup) await browser.tabs.create({url:browser.runtime.getURL('popup.html'),active:false})
             if (msg.lab.restart) await browser.storage.session.clear()
             if (msg.lab.expire) browser.alarms.create(idleAlarm, {when:Date.now()+100})
             if (settings) {
               await serial(balances)
-              const {direct,intentional,nextWarning} = settings
+              const {direct,intentional,nextWarning,views} = settings
+              if (views !== undefined) await browser.storage.local.set({views})
               if (nextWarning !== undefined) await browser.storage.local.set({nextWarning})
               if (direct !== undefined) await browser.storage.local.set({direct})
               if (intentional !== undefined) {

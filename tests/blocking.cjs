@@ -110,6 +110,8 @@ async function main() {
       assert.equal(await js('window.dispatchEvent(new WheelEvent("wheel",{cancelable:true}))'),true)
       await visit('/shorts/first')
       await driver.wait(async()=>await title()==='Watch this one Short?',10000)
+      await driver.executeScript("Array.from(document.querySelectorAll('#unscroll-gate button')).find(b=>b.textContent==='Watch').click()")
+      assert.equal(await js('document.querySelector("video").paused'),true,'Synthetic consent must not start playback')
       await driver.findElement(By.xpath('//button[text()="Watch"]')).click()
       await driver.wait(()=>js('!'+video+'.paused'),5000)
       await change('/shorts/second')
