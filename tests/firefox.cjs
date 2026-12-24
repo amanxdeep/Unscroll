@@ -156,9 +156,14 @@ async function run(origin, pref) {
         current.replaceWith(next)
       `)
       await driver.wait(async () => (await title()) === paused, 5000, 'Replacement requires Play')
+      await driver.wait(
+        () => js('document.querySelector("video").readyState >= 3'),
+        5000,
+        'Replacement ready'
+      )
       assert.ok(await js('window.detached.paused && document.querySelector("video").paused'))
       await click('Play')
-      await driver.wait(() => js('!document.querySelector("video").paused'), 5000)
+      await driver.wait(() => js('!document.querySelector("video").paused'), 5000, 'Replacement resumed')
       await driver.executeScript('document.querySelector("video").src="/media?duration=7"')
       await driver.wait(async () => (await title()) === paused, 5000, 'Reused player requires Play')
       assert.equal(await js('document.querySelector("video").paused'), true)

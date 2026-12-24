@@ -421,8 +421,22 @@ test('001 only a matching current-day lease exempts a resume from duration prefl
   await a.receipt(1, 'x', 4)
   assert.equal((await a.tabMessage(1, { ...long, total: 4 })).ok, true)
   assert.equal((await a.tabMessage(1, { ...long, token: 'y' })).reason, 'too-long')
+})
+test('001 private resumes need a matching unexpired active or suspended lease', async () => {
+  const a = setup()
+  const long = { ...play, duration: 91, total: 4 }
+  a.focus(2)
+  assert.equal((await a.tabMessage(2, long)).reason, 'too-long')
+  await a.tabMessage(2, { ...play, resume: false })
+  await a.receipt(2, 'x', 4)
+  a.focus(1)
+  await a.tabMessage(1, { ...play, token: 'other', resume: false })
+  assert.equal(a.session.suspendedPlays[2].videoId, undefined)
+  a.focus(2)
+  assert.equal((await a.tabMessage(2, long)).ok, true)
+  assert.equal(a.session.playbackLease.qualified, true)
   a.advance(25 * 3600000)
-  assert.equal((await a.tabMessage(1, { ...long, total: 4 })).reason, 'too-long')
+  assert.equal((await a.tabMessage(2, long)).reason, 'too-long')
 })
 test('002 untrusted cumulative totals cannot prequalify new viewing', async () => {
   const a = setup()

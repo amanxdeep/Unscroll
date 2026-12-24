@@ -47,6 +47,9 @@ async function exercisePage() {
     get('#intentional').value = '2'
     get('button[type=submit]').click()
     await until(() => get('.pending').textContent.includes('2 minutes'))
+    await until(() => !get('.cancel').disabled)
+    await browser.runtime.sendMessage({ type: 'setLimit', bucket: 'intentional', minutes: 3 })
+    await until(() => get('.pending').textContent.includes('3 minutes'))
     get('.cancel').click()
     await until(() => get('.cancel').hidden)
     return 'settings'
