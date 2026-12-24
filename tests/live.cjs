@@ -168,7 +168,7 @@ async function main() {
             if ((location.pathname === '/results' || location.pathname.endsWith('/shorts')) && !links.length)
               return
             const controls = all(
-              'yt-tab-shape, button[role=tab], ytd-mini-guide-entry-renderer, ytd-guide-entry-renderer'
+              'yt-tab-shape, button[role=tab], ytd-mini-guide-entry-renderer, ytd-guide-entry-renderer, grid-shelf-view-model :is(h2,h3,[role=heading])'
             ).filter((el) => el.textContent.trim() === 'Shorts')
             if (!links.length && !controls.length) return
             return {
@@ -184,6 +184,24 @@ async function main() {
       if (!layout) {
         inconclusive('INCONCLUSIVE no Shorts surfaces', route)
         continue
+      }
+      if (route.startsWith('/results')) {
+        await driver.executeScript('window.scrollBy(0, innerHeight * 2)')
+        await driver.sleep(1500)
+        const after = await driver.executeScript(() => {
+          const visible = (el) => el.getClientRects().length > 0
+          const shelves = Array.from(document.querySelectorAll('grid-shelf-view-model')).filter(visible)
+          return {
+            headings: shelves.filter((el) =>
+              Array.from(el.querySelectorAll('h2,h3,[role=heading]')).some(
+                (h) => visible(h) && h.textContent.trim() === 'Shorts'
+              )
+            ).length,
+            regular: Array.from(document.querySelectorAll('a[href^="/watch?"]')).filter(visible).length
+          }
+        })
+        console.log('After scrolling', after)
+        if (after.headings || !after.regular) process.exitCode = 1
       }
       const mixed = route.startsWith('/results') || route === '/@NASA'
       const ok = !layout.exposed.length && !layout.reveal && (!mixed || layout.regular)

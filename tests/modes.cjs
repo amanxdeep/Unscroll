@@ -3,12 +3,23 @@ const http = require('node:http')
 const { By } = require('selenium-webdriver')
 const profile = require('./profile.cjs')
 
-// Runs in a background tab containing the actual extension popup in the disposable profile.
-async function exercisePopup() {
+// Runs in a background tab containing the actual extension Settings page in the disposable profile.
+async function checkPopup() {
+  const exit = document.getElementById('exit')
+  for (let i = 0; i < 50 && exit.hidden; i++) await new Promise((resolve) => setTimeout(resolve, 100))
+  if (!document.getElementById('begin') && !exit.hidden && document.getElementById('settings')) {
+    exit.click()
+    await browser.storage.session.set({ popupExit: true })
+  }
+}
+async function exerciseSettings() {
   const get = (id) => document.getElementById(id)
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   while (get('begin').hidden) await wait(100)
-  if (!document.querySelector('main h1')) throw Error('Missing popup heading')
+  if (!document.querySelector('main h1')) throw Error('Missing settings heading')
+  if (get('advanced').open || get('intentional-options').open) throw Error('Unexpected open section')
+  get('advanced').querySelector('summary').click()
+  get('intentional-options').querySelector('summary').click()
   get('begin').click()
   if (document.activeElement.type !== 'checkbox') throw Error('Checklist lacks focus')
   const checks = document.querySelectorAll('input[type=checkbox]')
@@ -62,19 +73,19 @@ server.listen(0, '127.0.0.1', async () => {
       const until = (expression) =>
         driver.wait(() => driver.executeScript('return ' + expression), 8000, expression)
       const switchTo = (id) => driver.switchTo().window(id)
-      await install(origin, true, exercisePopup)
+      await install(origin, true, checkPopup, exerciseSettings)
       assert.ok(!(await lab()).session.active)
       await driver.switchTo().newWindow('tab')
       const results = await driver.getWindowHandle()
       await visit('/results?search_query=lesson')
       await switchTo(page)
-      await lab({ popup: true })
-      await driver.wait(async () => (await lab()).session.active, 35000, 'Popup entry')
+      await lab({ openPage: 'settings.html' })
+      await driver.wait(async () => (await lab()).session.active, 35000, 'Settings entry')
       const { session, local } = await lab()
       assert.ok(session.locked && session.denied && session.elapsed >= 15000)
       assert.equal(local.intentional, 60)
       assert.equal(local.direct, 300)
-      console.log('PASS Strict startup, actual popup checklist, wait and exact phrase')
+      console.log('PASS Strict startup, actual settings checklist, wait and exact phrase')
       await switchTo(results)
       await until('!!document.querySelector("#unscroll-reveal")')
       await click('unscroll-reveal')
@@ -108,8 +119,8 @@ server.listen(0, '127.0.0.1', async () => {
       await driver.close()
       await switchTo(page)
       assert.equal((await lab()).session.active, true)
-      const popup = (await driver.getAllWindowHandles()).find((handle) => handle !== page)
-      await switchTo(popup)
+      const settingsTab = (await driver.getAllWindowHandles()).find((handle) => handle !== page)
+      await switchTo(settingsTab)
       await driver.sleep(2000)
       await switchTo(page)
       const { delay } = (await lab()).session
@@ -118,12 +129,23 @@ server.listen(0, '127.0.0.1', async () => {
       await lab({ expire: true })
       await driver.wait(async () => !(await lab()).session.active, 5000, 'Alarm exit')
       await lab({ settings: { intentional: 50 } })
+      await lab({ popup: true })
+      await driver.wait(
+        async () => {
+          const { session } = await lab()
+          return session.popupExit && !session.active
+        },
+        10000,
+        'Popup exit'
+      )
+      console.log('PASS toolbar popup has Settings and one-click exit without entry')
+      await lab({ settings: { intentional: 50 } })
       const restarted = await lab({ restart: true })
       assert.ok(!restarted.session.active)
       assert.equal(restarted.local.intentional, 50)
       await lab({ settings: { intentional: 50 } })
       await driver.close()
-      await switchTo(popup)
+      await switchTo(settingsTab)
       await driver.sleep(1000)
       await visit('/lab')
       assert.equal((await lab()).session.active, false)

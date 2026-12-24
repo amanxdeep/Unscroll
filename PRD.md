@@ -168,7 +168,7 @@ The message illustrates potential cost. Its effectiveness remains untested.
 - **Visual states.** Green for Strict Mode, amber for Intentional Mode and red for exhausted access or warning emphasis. Keep history neutral. Pair colors with text so state never depends on color alone.
 - **Themes.** Support light and dark presentation. **Proposed** default follows the browser theme with a manual override.
 - **Accessibility.** Maintain readable contrast against moving video, visible keyboard focus, accessible button names and keyboard operation. A disabled Continue action must communicate its state. Never trap users in an overlay.
-- **Surfaces.** The popup exposes mode controls. Settings cover allowances, pending changes, theme and history controls. Keep detailed activity in its own view. The player provides immediate exit and contextual warnings.
+- **Surfaces.** The popup shows the current mode, Settings and immediate return to Strict Mode. Entry is only under Settings → Advanced → Intentional Mode. Both sections start collapsed. Settings cover allowances, pending changes, theme and history controls. Keep detailed activity in its own view. The player provides immediate exit and contextual warnings.
 
 ## 8. Engineering constraints · E01–E04
 

@@ -67,6 +67,14 @@ yt-tab-shape[tab-title="Shorts" i],
   [aria-label="Shorts" i]
 ),
 :is(
+  grid-shelf-view-model:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2):not(
+    :has(
+      a[href^="/watch?"],
+      a[href^="https://www.youtube.com/watch?"],
+      a[href^="https://m.youtube.com/watch?"],
+      a[href^="https://youtube.com/watch?"]
+    )
+  ),
   ytd-reel-shelf-renderer,
   ytd-rich-shelf-renderer[is-shorts],
   ytd-reel-item-renderer,
@@ -81,7 +89,12 @@ yt-tab-shape[tab-title="Shorts" i],
     yt-lockup-view-model,
     ytd-compact-video-renderer,
     ytm-video-with-context-renderer
-  ):has(a[href^="/shorts/"], a[href^="https://www.youtube.com/shorts/"])
+  ):has(
+    a[href^="/shorts/"],
+    a[href^="https://www.youtube.com/shorts/"],
+    a[href^="https://m.youtube.com/shorts/"],
+    a[href^="https://youtube.com/shorts/"]
+  )
 ):not(html[data-unscroll-reveal] :is(ytd-search, ytm-search) *) {
   display: none !important;
 }

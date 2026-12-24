@@ -72,12 +72,26 @@ const controls = new MutationObserver((records) => {
   }
   changed.forEach(markControls)
 })
+function observeBar(root: Element) {
+  markControls(root)
+  controls.observe(root, { childList: true, characterData: true, subtree: true })
+}
+const newBars = new MutationObserver((records) => {
+  for (const record of records) {
+    for (const node of record.addedNodes) {
+      if (!(node instanceof Element)) continue
+      if (node.matches(selectors.controls)) observeBar(node)
+      else if (node.childElementCount) node.querySelectorAll(selectors.controls).forEach(observeBar)
+    }
+  }
+})
 function watchControls() {
   controls.disconnect()
-  for (const root of document.querySelectorAll(selectors.controls)) {
-    markControls(root)
-    controls.observe(root, { childList: true, characterData: true, subtree: true })
-  }
+  newBars.disconnect()
+  document.querySelectorAll(selectors.controls).forEach(observeBar)
+  if (document.body) newBars.observe(document.body, { childList: true })
+  for (const root of document.querySelectorAll(selectors.controlHosts))
+    newBars.observe(root, { childList: true, subtree: true })
 }
 
 function scan() {
@@ -91,6 +105,9 @@ function scan() {
     }
   }
   previous = location.href
+  // YouTube may replace both metadata tags while the same Short is still playing.
+  const url = new URL(previous)
+  if (currentId && onYouTube(url) && url.pathname === '/watch' && routeVideo(url) === currentId) return
   const evidence = Array.from(
     document.querySelectorAll(selectors.evidence),
     (node) => node.getAttribute('href') ?? node.getAttribute('content') ?? ''
@@ -154,6 +171,7 @@ window.addEventListener('pageshow', watchEvidence)
 window.addEventListener('popstate', scan)
 window.addEventListener('pagehide', () => {
   controls.disconnect()
+  newBars.disconnect()
   evidenceObserver.disconnect()
   active?.abort()
   selectedClip = null

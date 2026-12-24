@@ -1,4 +1,6 @@
 const selectors = {
+  controlHosts:
+    'ytd-search, ytm-search, ytd-guide-renderer, ytd-masthead, #chips-wrapper, #header.ytd-rich-grid-renderer',
   controls:
     'ytd-feed-filter-chip-bar-renderer, yt-chip-cloud-renderer, yt-chip-cloud-view-model, ytd-mini-guide-renderer, ytd-guide-section-renderer',
   control:

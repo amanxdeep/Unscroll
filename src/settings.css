@@ -76,3 +76,30 @@ dt {
 dd {
   margin: 0.25rem 0 0.75rem;
 }
+
+details {
+  border-top: 1px solid GrayText;
+  margin-top: 1rem;
+  padding-block: 0.5rem;
+}
+summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+  font-weight: 650;
+}
+#activation label {
+  margin-block: 0.75rem;
+}
+#phrase {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem;
+  margin-bottom: 0.75rem;
+  font: inherit;
+}
+#begin,
+#confirm:enabled {
+  background: #ffe1a6;
+  color: #49300c;
+}

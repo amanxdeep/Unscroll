@@ -281,7 +281,24 @@ async function run(origin, pref) {
       assert.equal(await js('getComputedStyle(document.activeElement).outlineWidth'), '3px')
       await tab()
       assert.equal(await js('document.activeElement.textContent'), 'Watch')
-      console.log('PASS late matching evidence, keyboard focus and dialog scrolling')
+      await driver.executeScript(`
+        document.querySelector('link[rel=canonical]').href='/watch?v=late'
+        document.dispatchEvent(new Event('yt-page-data-updated'))
+        document.querySelector('video').play().catch(()=>{})
+      `)
+      await driver.sleep(250)
+      assert.equal(await title(), watch)
+      assert.equal(await js('document.querySelector("video").paused'), true)
+      await driver.executeScript(`
+        history.pushState({},'', '/watch?v=lesson')
+        document.dispatchEvent(new Event('yt-navigate-finish'))
+        document.querySelector('video').play()
+      `)
+      await driver.wait(
+        async () => (await noGate()) && (await js('!document.querySelector("video").paused')),
+        5000
+      )
+      console.log('PASS late evidence, sticky proof, regular navigation and keyboard focus')
       await visit('/watch?v=regular')
       console.log('PASS M1.2 fixture regular and canonical-proven /watch, including local redirects')
 

@@ -49,34 +49,38 @@ browser.runtime.onMessage.addListener((input: Command | ActionRequest, sender) =
         const state = await balances()
         return historySummary(await readHistory(), state.due)
       })
-    if (input === 'prepareClear')
+    const tab = sender.tab?.id
+    if (tab === undefined) return
+    if (input === 'prepareClear' || input === 'cancelClear' || message?.type === 'clearHistory')
       return serial(async () => {
-        const at = Date.now()
-        await browser.storage.session.set({ historyClearAt: at })
-        return at
-      })
-    if (input === 'cancelClear')
-      return serial(async () => {
-        await browser.storage.session.remove('historyClearAt')
-        return true
-      })
-    if (message?.type === 'clearHistory')
-      return serial(async () => {
-        const { historyClearAt } = await browser.storage.session.get('historyClearAt')
+        const { clearRequests = {} } = await browser.storage.session.get('clearRequests')
+        if (input === 'prepareClear') {
+          const at = Date.now()
+          clearRequests[tab] = at
+          await browser.storage.session.set({ clearRequests })
+          return at
+        }
+        if (input === 'cancelClear') {
+          delete clearRequests[tab]
+          await browser.storage.session.set({ clearRequests })
+          return true
+        }
+        const at = clearRequests[tab]
         if (
-          typeof historyClearAt !== 'number' ||
-          Date.now() - historyClearAt < 30000 ||
+          !Number.isFinite(at) ||
+          Date.now() - at < 30000 ||
+          message?.type !== 'clearHistory' ||
           message.phrase !== 'DELETE MY HISTORY' ||
           message.confirm !== true
         )
           return false
+        await browser.storage.session.remove('clearRequests')
         await removeHistory()
-        await browser.storage.session.remove('historyClearAt')
         return true
       })
   }
   if (popupSource || settingsSource) {
-    if (popupSource && input === 'enable') return serial(() => changeMode(true))
+    if (settingsSource && input === 'enable') return serial(() => changeMode(true))
     if (input === 'limits')
       return serial(async () => {
         const state = await balances()
@@ -164,7 +168,7 @@ async function entry(tab: browser.tabs.Tab, id: string, navigationStart?: number
       ? typeof navigationStart === 'number' &&
         Number.isFinite(navigationStart) &&
         // Firefox rounds the page and background clocks independently.
-        navigationStart >= hint.created - 2 &&
+        navigationStart >= hint.created - 5 &&
         navigationStart <= hint.created + 5000 &&
         Date.now() - hint.created < 30000
       : Date.now() - hint.created < 5000)

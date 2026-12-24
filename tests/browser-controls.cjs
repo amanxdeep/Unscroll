@@ -46,6 +46,8 @@ async function exercisePage() {
     if (get('#intentional').options.length !== 10) throw Error('Missing limit options')
     for (const button of document.querySelectorAll('button[aria-label]'))
       if (!button.ariaLabel.includes(button.textContent.trim())) throw Error('Accessible name excludes label')
+    get('#direct').value = '2'
+    get('#direct').dispatchEvent(new Event('change'))
     get('#intentional').value = '2'
     get('button[type=submit]').click()
     await until(() => get('.pending').textContent.includes('2 minutes'))
@@ -54,9 +56,19 @@ async function exercisePage() {
     await until(() => get('.pending').textContent.includes('3 minutes'))
     get('.cancel').click()
     await until(() => get('.cancel').hidden)
+    if (get('#direct').value !== '2') throw Error('Lost unsaved direct limit')
     return 'settings'
   }
   await until(() => get('#daily').textContent.includes('Unique Shorts'))
+  if (!(await browser.storage.session.get('historyOpen')).historyOpen) {
+    await browser.storage.session.set({ historyOpen: true })
+    await until(() => get('#daily').textContent.includes('No normal-window'))
+    get('#older').click()
+    if (!get('#older').hidden || get('#daily').textContent.includes('Unique Shorts'))
+      throw Error('Stale history after deletion')
+    await browser.storage.session.set({ observerCleared: true })
+    return 'historyObserver'
+  }
   get('#begin-clear').click()
   await until(() => !get('#clear-form').hidden)
   if (!get('#clear-final').disabled) throw Error('Early deletion enabled')
@@ -72,7 +84,11 @@ async function exercisePage() {
   get('#clear-confirm').click()
   get('#clear-final').click()
   await until(() => get('#daily').textContent.includes('No normal-window'))
-  return 'history'
+  for (let i = 0; i < 50; i++) {
+    if ((await browser.storage.session.get('observerCleared')).observerCleared) return 'history'
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw Error('Other history page did not clear')
 }
 async function run() {
   server.listen(0, '127.0.0.1')
@@ -91,7 +107,9 @@ async function run() {
         const result = await driver.wait(
           async () => {
             const value = (await lab()).session.pageResult
-            return value && (name === 'settings' || value !== 'settings') && value
+            return (
+              value && value !== 'historyObserver' && (name === 'settings' || value !== 'settings') && value
+            )
           },
           50000,
           'Expected ' + name
@@ -138,6 +156,8 @@ async function run() {
       assert.equal(after.session.active, false)
       assert.equal(after.local.views, 3)
       console.log('PASS F12 unanswered warning restores Strict after 30 seconds')
+      await lab({ openPage: 'history.html' })
+      await driver.wait(async () => (await lab()).session.historyOpen, 5000)
       await exercise('history')
       const cleared = (await lab()).local
       assert.ok(Object.keys(after.local).some((key) => key.startsWith('history:')))

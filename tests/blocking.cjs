@@ -38,7 +38,7 @@ const server = http.createServer(async (req, res) => {
     <ytd-rich-item-renderer id="card"><a href="/shorts/first">Short</a></ytd-rich-item-renderer>
     <ytd-rich-item-renderer id="lesson"><a href="/watch?v=lecture">Course</a></ytd-rich-item-renderer>
     <ytd-comment-thread-renderer><a id="comment" href="/shorts/first">Shared in a comment</a></ytd-comment-thread-renderer>
-    <ytd-search><ytd-reel-shelf-renderer id="shelf"><a href="/shorts/first">Short</a></ytd-reel-shelf-renderer>
+    <ytd-search><grid-shelf-view-model><h2 id=shortLogo>Shorts</h2><ytm-shorts-lockup-view-model><a href=/shorts/demo>Demo</a></ytm-shorts-lockup-view-model></grid-shelf-view-model><grid-shelf-view-model><a id=ordinaryShelf href=/watch?v=lesson>Lesson</a></grid-shelf-view-model><ytd-reel-shelf-renderer id="shelf"><a href="/shorts/first">Short</a></ytd-reel-shelf-renderer>
       <ytd-video-renderer id="result"><a href="/shorts/second">Search Short</a></ytd-video-renderer>
     </ytd-search>
     <div id="movie_player"><video controls></video></div>
@@ -89,11 +89,13 @@ async function main() {
           'tab',
           'chip',
           'suggestion',
+          'shortLogo',
           'shelf',
           'result',
           'unscroll-reveal'
         ])
           assert.equal(await visible(id), false, route + ' ' + id)
+        assert.ok(await visible('ordinaryShelf'))
         assert.ok((await visible('other')) && (await visible('videos')))
         assert.ok((await visible('lesson')) && (await visible('comment')))
       }
@@ -104,8 +106,28 @@ async function main() {
       await lab({ settings: { intentional: 60, autoplay: true } })
       await visit('/results?search_query=one')
       await driver.wait(() => visible('unscroll-reveal'), 5000)
+      await driver.executeScript(`
+        document.querySelector('ytd-search').insertAdjacentHTML('beforeend',
+          '<ytd-video-renderer id=mobile><a href="https://m.youtube.com/shorts/hello">Short</a></ytd-video-renderer>'+
+          '<ytd-video-renderer id=bare><a href="https://youtube.com/shorts/hi">Short</a></ytd-video-renderer>'+
+          '<grid-shelf-view-model><ytm-shorts-lockup-view-model>Short</ytm-shorts-lockup-view-model><a id=mixed href="https://m.youtube.com/watch?v=lesson">Lecture</a></grid-shelf-view-model>')
+      `)
+      assert.ok(!(await visible('mobile')) && !(await visible('bare')))
+      assert.ok(await visible('mixed'))
+      for (const pass of [1, 2]) {
+        await driver.executeScript(`
+          const bar=document.createElement('yt-chip-cloud-renderer')
+          bar.innerHTML='<button role=tab id=newShorts>Shorts</button><button role=tab id=newVideos>Videos</button>'
+          const old=document.querySelector('yt-chip-cloud-renderer')
+          if(old)old.replaceWith(bar);else document.querySelector('ytd-search').append(bar)
+        `)
+        await driver.wait(async () => !(await visible('newShorts')), 3000, 'New filter bar ' + pass)
+        assert.ok(await visible('newVideos'))
+      }
       assert.equal(await visible('result'), false)
       await driver.findElement(By.id('unscroll-reveal')).click()
+      assert.ok(await visible('shortLogo'))
+      assert.ok((await visible('mobile')) && (await visible('bare')))
       assert.ok((await visible('shelf')) && (await visible('result')))
       assert.equal(await visible('nav'), false)
       assert.equal(await visible('card'), false)

@@ -128,6 +128,7 @@ function extension({
     tab: structuredClone(tabs.find((t) => t.id === id)),
     url: tabs.find((t) => t.id === id).url
   })
+  const settings = { url: browser.runtime.getURL('settings.html') }
   const popup = { url: browser.runtime.getURL('popup.html') }
   async function send(message, sender) {
     const value = await events['runtime.onMessage'].listeners
@@ -155,13 +156,13 @@ function extension({
     advance: (ms) => {
       clock.now += ms
     },
-    enable: () => send('enable', popup),
+    enable: () => send('enable', settings),
     status: () => send('status', popup),
     strict: (id = tabs[0].id) => send('strict', from(id)),
     entry: (id = tabs[0].id) => send({ type: 'entry', id: 'clip' }, from(id)),
     async charge(bucket, seconds) {
       const sender = from(tabs[0].id)
-      if (bucket === 'intentional' && !browser.storage.session.data.active) await send('enable', popup)
+      if (bucket === 'intentional' && !browser.storage.session.data.active) await send('enable', settings)
       const token = bucket + clock.now
       const claim = await send(
         { type: 'claim', token, bucket, duration: seconds, total: 0, resume: false },

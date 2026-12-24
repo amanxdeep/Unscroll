@@ -123,7 +123,8 @@ function setup() {
     },
     project: api.projection,
     balances: () => api.serial(api.balances),
-    send: (msg, page = 'history.html') => messages[0](msg, { url: 'moz-extension://fixture/' + page })
+    send: (msg, page = 'history.html', tab = 1) =>
+      messages[0](msg, { url: 'moz-extension://fixture/' + page, tab: { id: tab } })
   }
 }
 test('F07 only focused tab can claim; pause receipt settles before another claim', async () => {
@@ -563,4 +564,35 @@ test('009 failure to notify the warning tab ends the session', async () => {
   assert.equal(result.ok, false)
   assert.equal(a.session.active, false)
   assert.equal(a.local.views, 2)
+})
+
+test('UQ-02 oversized balances cannot grant playback or inflate a matured increase', async () => {
+  const a = setup()
+  await a.balances()
+  Object.assign(a.local, { intentional: 61, direct: 301 })
+  assert.equal((await a.claim(1, 'x')).reason, 'stop')
+  assert.equal((await a.balances()).intentional, 0)
+  Object.assign(a.local, { direct: 300, intentional: 60 })
+  assert.equal((await a.balances()).direct, 300)
+  a.local.limits = { direct: 60 }
+  a.local.direct = 61
+  a.local.pendingLimits = { direct: { limit: 120, at: Date.now() - 1000 } }
+  assert.equal((await a.balances()).direct, 60)
+  assert.equal(a.local.intentional, 60)
+})
+test('UQ-06 clearing history is independent per tab and consumes every pending confirmation', async () => {
+  const a = setup()
+  const send = (tab, msg) => a.send(msg, 'history.html', tab)
+  const clear = { type: 'clearHistory', phrase: 'DELETE MY HISTORY', confirm: true }
+  await send(1, 'prepareClear')
+  a.advance(20000)
+  await send(2, 'prepareClear')
+  await send(2, 'cancelClear')
+  await send(2, 'prepareClear')
+  a.advance(10000)
+  assert.equal(await send(2, clear), false)
+  assert.equal(await send(1, clear), true)
+  a.advance(30000)
+  assert.equal(await send(2, clear), false)
+  assert.equal(await send(1, clear), false)
 })

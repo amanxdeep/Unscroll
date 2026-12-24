@@ -62,7 +62,13 @@ async function balances(): Promise<DailyBalances> {
   if (stored.due === undefined) throw Error('Missing daily boundary')
   for (const bucket of buckets) {
     const value = stored[bucket]
-    if (value === undefined || !Number.isFinite(value) || value < 0) stored[bucket] = 0
+    if (
+      value === undefined ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > (stored.limits?.[bucket] ?? defaultLimits[bucket])
+    )
+      stored[bucket] = 0
     const overrun = stored[overrunKey(bucket)]
     if (overrun !== undefined && (!Number.isFinite(overrun) || overrun < 0)) throw Error('Invalid overrun')
   }

@@ -25,8 +25,11 @@ function historyPage() {
     }
     older.hidden = shown >= rows.length
   }
+  let revision = 0
   async function refresh() {
+    const requestId = ++revision
     const data = await request('history')
+    if (requestId !== revision) return
     summary.replaceChildren()
     for (const [name, key] of [
       ['Today', 'day'],
@@ -109,8 +112,27 @@ function historyPage() {
       tick()
     }
   }
-  void refresh().catch(() => {
-    status.textContent = 'Unable to load history.'
+  function load() {
+    void refresh().catch(() => {
+      status.textContent = 'Unable to load history.'
+    })
+  }
+  browser.storage.local.onChanged.addListener((changes) => {
+    if (
+      !Object.entries(changes).some(
+        ([key, change]) => (key === 'history' || key.startsWith('history:')) && change.newValue === undefined
+      )
+    )
+      return
+    rows = []
+    summary.replaceChildren()
+    displayRows()
+    if (!form.hidden)
+      void close().catch(() => {
+        status.textContent = 'Unable to cancel confirmation.'
+      })
+    load()
   })
+  load()
 }
 historyPage()
