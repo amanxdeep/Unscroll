@@ -105,14 +105,15 @@ async function main() {
       await visit('/lab')
       await lab({ settings: { intentional: 60, autoplay: true } })
       await visit('/results?search_query=one')
-      await driver.wait(() => visible('unscroll-reveal'), 5000)
+      await driver.wait(() => visible('result'), 5000, 'Automatic search results')
+      assert.equal(await visible('unscroll-reveal'), false)
       await driver.executeScript(`
         document.querySelector('ytd-search').insertAdjacentHTML('beforeend',
           '<ytd-video-renderer id=mobile><a href="https://m.youtube.com/shorts/hello">Short</a></ytd-video-renderer>'+
           '<ytd-video-renderer id=bare><a href="https://youtube.com/shorts/hi">Short</a></ytd-video-renderer>'+
           '<grid-shelf-view-model><ytm-shorts-lockup-view-model>Short</ytm-shorts-lockup-view-model><a id=mixed href="https://m.youtube.com/watch?v=lesson">Lecture</a></grid-shelf-view-model>')
       `)
-      assert.ok(!(await visible('mobile')) && !(await visible('bare')))
+      assert.ok((await visible('mobile')) && (await visible('bare')))
       assert.ok(await visible('mixed'))
       for (const pass of [1, 2]) {
         await driver.executeScript(`
@@ -124,24 +125,32 @@ async function main() {
         await driver.wait(async () => !(await visible('newShorts')), 3000, 'New filter bar ' + pass)
         assert.ok(await visible('newVideos'))
       }
-      assert.equal(await visible('result'), false)
-      await driver.findElement(By.id('unscroll-reveal')).click()
+      assert.ok(await visible('result'))
       assert.ok(await visible('shortLogo'))
       assert.ok((await visible('mobile')) && (await visible('bare')))
       assert.ok((await visible('shelf')) && (await visible('result')))
       assert.equal(await visible('nav'), false)
       assert.equal(await visible('card'), false)
       await change('/results?search_query=two')
-      assert.equal(await visible('result'), false)
+      assert.ok(await visible('result'))
       await driver.executeScript(
         "document.querySelector('ytd-search').insertAdjacentHTML('beforeend','<ytd-video-renderer id=late><a href=/shorts/later>Later</a></ytd-video-renderer>')"
       )
-      assert.equal(await visible('late'), false)
+      assert.ok(await visible('late'))
       await driver.executeScript("document.getElementById('other').textContent='Shorts'")
       await driver.wait(async () => !(await visible('other')), 3000, 'Reused filter still visible')
       await driver.executeScript("document.getElementById('other').textContent='Videos'")
       await driver.wait(() => visible('other'), 3000, 'Reused non-Shorts filter hidden')
-      console.log('PASS M2 Intentional reveal is search-only and resets for new queries and late results')
+      await change('/')
+      await driver.wait(() => visible('card'), 5000, 'Automatic Home cards')
+      assert.equal(await visible('nav'), false)
+      await change('/feed/subscriptions')
+      for (const id of ['card', 'mobile', 'bare', 'result', 'shortLogo'])
+        assert.equal(await visible(id), false, id)
+      assert.ok(await visible('mixed'))
+      await change('/')
+      await driver.wait(() => visible('card'), 5000, 'Back to Home')
+      console.log('PASS Intentional Mode shows Shorts on Home and search only')
       await change('/shorts/first')
       await driver.wait(async () => (await title()) === 'Play this Short?', 10000)
       assert.ok(await js(video + '.paused'))

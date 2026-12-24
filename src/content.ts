@@ -12,51 +12,31 @@ let previous = location.href
 let navigated = false
 let searchSource = false
 
-// Keep reveal state scoped to this document and this exact search query.
-let query: string | null = null
-let searchVersion = 0
-browser.runtime.onMessage.addListener((message: TabMessage) => {
-  if (message?.type !== 'mode') return
-  query = null
-  syncSearch()
-})
-browser.storage.local.onChanged.addListener((changes) => {
-  const change = changes.intentional
-  if (!change) return
-  const availableBefore = Number(change.oldValue) > 0
-  const availableNow = Number(change.newValue) > 0
-  if (availableBefore !== availableNow) {
-    query = null
-    syncSearch()
-  }
-})
-const reveal = document.createElement('button')
-reveal.id = 'unscroll-reveal'
-reveal.type = 'button'
-reveal.onclick = (event) => {
-  if (!event.isTrusted) return
-  const visible = document.documentElement.toggleAttribute('data-unscroll-reveal')
-  reveal.textContent = visible ? 'Hide Shorts' : 'Show Shorts'
-  reveal.setAttribute('aria-pressed', String(visible))
+let discoveryPage: string | undefined
+let discoveryVersion = 0
+
+function syncDiscovery(force = false) {
+  if (!document.documentElement) return
+  const page = location.pathname === '/' ? 'home' : location.pathname === '/results' ? 'search' : ''
+  if (!force && discoveryPage === page) return
+  discoveryPage = page
+  const version = ++discoveryVersion
+  delete document.documentElement.dataset.unscrollReveal
+  if (!page) return
+  void request('canReveal')
+    .then((enabled) => {
+      if (enabled && version === discoveryVersion) document.documentElement.dataset.unscrollReveal = page
+    })
+    .catch(() => {}) // Keep Shorts hidden if the background is unavailable.
 }
 
-function syncSearch() {
-  if (!document.body) return
-  const next =
-    location.pathname === '/results' ? new URLSearchParams(location.search).get('search_query') : null
-  if (next === query) return
-  query = next
-  const version = ++searchVersion
-  reveal.remove()
-  document.documentElement.removeAttribute('data-unscroll-reveal')
-  if (!query) return
-  request('canReveal').then((enabled) => {
-    if (!enabled || version !== searchVersion || query !== next) return
-    reveal.textContent = 'Show Shorts'
-    reveal.setAttribute('aria-pressed', 'false')
-    document.body.append(reveal)
-  })
-}
+browser.runtime.onMessage.addListener((message: TabMessage) => {
+  if (message?.type === 'mode') syncDiscovery(true)
+})
+browser.storage.local.onChanged.addListener(({ intentional }) => {
+  if (intentional && Number(intentional.oldValue) > 0 !== Number(intentional.newValue) > 0)
+    syncDiscovery(true)
+})
 
 // Some YouTube filters are text-only buttons. Observe just the small control bars.
 function markControls(root: Element) {
@@ -95,7 +75,7 @@ function watchControls() {
 }
 
 function scan() {
-  syncSearch()
+  syncDiscovery()
   if (location.href !== previous) {
     const before = new URL(previous)
     const priorId = routeVideo(before)
@@ -176,8 +156,8 @@ window.addEventListener('pagehide', () => {
   active?.abort()
   selectedClip = null
   currentId = null
-  query = null
-  reveal.remove()
+  discoveryVersion++
+  discoveryPage = undefined
   document.documentElement.removeAttribute('data-unscroll-reveal')
 })
 window.addEventListener('pageshow', scan)

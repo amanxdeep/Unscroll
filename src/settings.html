@@ -36,10 +36,11 @@
     <summary>Advanced</summary>
     <details id="intentional-options">
       <summary>Intentional Mode</summary>
-      <p>Keep a YouTube tab open. Shorts stay hidden until you choose to show them in search results.</p>
+      <p>Keep a YouTube tab open. Intentional Mode shows Shorts on Home and in search results. Choose a Short and press Play to watch it.</p>
       <button type="button" id="exit" hidden>Return to Strict Mode</button>
       <button type="button" id="begin" hidden>Enter Intentional Mode</button>
-      <form id="activation" hidden>
+      <form id="activation" hidden aria-labelledby="checklist-heading">
+        <h3 id="checklist-heading">Check all three boxes first</h3>
         <label><input type="checkbox">I know what I came to watch.</label>
         <label><input type="checkbox">I’ll stop when my viewing time is up.</label>
         <label><input type="checkbox">I understand usage is recorded locally.</label>

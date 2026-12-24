@@ -95,7 +95,7 @@ function activationSettings() {
     exit.hidden = !active
     begin.hidden = active || !available
     notice.textContent = active
-      ? 'Intentional Mode is active.'
+      ? 'Intentional Mode is active. Go to YouTube Home or search, choose a Short and press Play.'
       : available
         ? ''
         : 'No time available. Check again after the daily reset.'

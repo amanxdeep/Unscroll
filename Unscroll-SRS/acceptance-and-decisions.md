@@ -8,7 +8,7 @@ Run automated unit and browser integration tests through GitHub Actions. The fol
 
 | Check | Expected result |
 | --- | --- |
-| Discovery   F01–02 | A course plays normally. Search reveals Shorts only on request in Intentional Mode. A second query hides them again. |
+| Discovery   F01–02 | A course plays normally. Intentional Mode shows Shorts on Home and in search, including a second query. Returning to Strict Mode hides them immediately. |
 | A03 · F02–03 | Test shared, bookmarked and pasted links. Verify silence and zero accounting before Watch, immediate playback after it, repeat prompts on reload, Back and restore, homepage fallback and the exhausted stop screen. Opening a new tab from YouTube requires Intentional Mode. |
 | Limits   F03–06 | Enter without a session duration selector. Use the default minute. Direct-link time remains intact. A requested increase stays pending across 4 AM until 24 hours pass. Restart restores Strict Mode. |
 | A04a · Late opening | Firefox first opens at 11 PM after a normal 4 AM reset was due. Record 4 AM as due. The next reset remains at 4 AM the following morning. |

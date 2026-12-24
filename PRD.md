@@ -34,7 +34,7 @@ The rules below describe version 1. Items marked **Proposed** or **Open** need r
 
 1. **Study without Shorts.** Install Unscroll and open YouTube. Strict Mode is already active. Search for a course, open a lesson and continue through its playlist. No Shorts shelves, links to the feed or extra prompts interrupt the lesson.
 2. **Watch a shared clip.** Open a Short directly, from a shared link, bookmark or pasted URL. Confirm **Watch this one Short?** and watch it under the direct-link allowance. The final frame stays visible with Replay as the only suggested action. A viewer who started in Strict Mode stays there. A viewer who started in Intentional Mode stays there too.
-3. **Find a specific Short.** Deliberately enter Intentional Mode. Search, select **Show Shorts** and choose a result. Watch it, then replay it or return to the search results. **Return to Strict Mode** ends the session in one click across all tabs.
+3. **Find a specific Short.** Deliberately enter Intentional Mode. Choose a Short from Home or search results and press **Play**. Watch it, then replay it or return to the search results. **Return to Strict Mode** ends the session in one click across all tabs.
 
 ## 3. Discovery and playback
 
@@ -42,12 +42,12 @@ The rules below describe version 1. Items marked **Proposed** or **Open** need r
 
 | Entry point | Strict Mode, the default | Intentional Mode |
 | --- | --- | --- |
-| Home, sidebar, subscriptions, recommendations and channel pages | Hide Shorts surfaces and feed controls | Keep them hidden |
-| Search results | Hide Shorts and the reveal control | Hide by default. Reveal only for the current query after **Show Shorts** |
+| Sidebar, subscriptions, recommendations beside videos and channel pages | Hide Shorts surfaces and feed controls | Keep them hidden |
+| Home and search results | Hide Shorts | Show available Shorts automatically. Each clip still requires **Play**. |
 | Direct visit: shared link, bookmark or pasted URL | Confirm, then use direct-link time | Confirm, then use direct-link time |
 | Navigation inside YouTube, including comments, descriptions and Open in new tab | Require Intentional Mode | Charge Intentional time |
 
-A new query resets the reveal control. Opening a link never silently enables Intentional Mode. Unscroll does not try to tell shared links from pasted URLs, only direct visits from navigation inside YouTube. Never borrow time from the other allowance when one is exhausted.
+Opening a link never silently enables Intentional Mode. Unscroll does not try to tell shared links from pasted URLs, only direct visits from navigation inside YouTube. Never borrow time from the other allowance when one is exhausted.
 
 ### Direct-link confirmation · F02
 
@@ -190,7 +190,7 @@ Use test-driven development for time, accounting and mode rules. Run type checks
 | Case | Exercise | Pass condition |
 | --- | --- | --- |
 | A01 · F01–F02 | Start in Strict Mode and open a course playlist | Lessons advance normally. No Shorts surfaces or regular-video tracking appear. |
-| A02 · F01–F02 | Reveal Shorts in a search, change the query and try wheel, swipe and keyboard navigation in a clip | The reveal resets. No action advances to a different clip. |
+| A02 · F01–F02 | Enter Intentional Mode, browse Home, change searches and try wheel, swipe and keyboard navigation in a clip | Home and search show Shorts until Strict Mode returns. No action advances to a different clip. |
 | A03 · F02–F03 | Open shared, bookmarked and pasted links, then open a Short in a new tab from inside YouTube | Direct visits stay silent until Watch, then immediately start playback using direct-link time. Internal navigation requires Intentional Mode. |
 | A04 · F03–F06 | Enter Intentional Mode without a duration selector. Request an increase at 3 AM, cross 4 AM and restart | Balances reset, Strict Mode returns and the increase remains pending until 3 AM the next day on a normal 24-hour day. |
 | A04a · Late opening | Firefox first opens at 11 PM after a normal 4 AM reset was due. | Record 4 AM as due. The next reset remains at 4 AM the following morning. |

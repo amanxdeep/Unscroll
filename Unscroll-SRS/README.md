@@ -12,8 +12,8 @@ Version 1 targets Firefox Desktop. Regular videos, playlists, subscriptions and 
 
 | Entry point | Strict Mode | Intentional Mode |
 | --- | --- | --- |
-| Home, sidebar, recommendations and channel pages | Hide Shorts and their navigation controls. | Keep them hidden. |
-| YouTube search | Hide Shorts and the reveal button. | Show Shorts only after the viewer selects Show Shorts. Reset on each new query. |
+| Sidebar, subscriptions, recommendations beside videos and channel pages | Hide Shorts and their navigation controls. | Keep them hidden. |
+| YouTube Home and search | Hide Shorts. | Show available Shorts automatically, including after changing the search query. |
 | Shared link, bookmark or pasted URL | Confirm and charge direct-link time. | Confirm and charge direct-link time. |
 | Inside YouTube, including comments, descriptions and Open in new tab | Block playback. Require Intentional Mode. | Use the Intentional allowance. |
 

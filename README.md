@@ -6,7 +6,7 @@ Firefox Desktop extension that blocks continuous YouTube Shorts browsing while p
 
 ## Project status
 
-The development build starts in Strict Mode. Open **Settings → Advanced → Intentional Mode** to enter, then press Play for an internal Short. The toolbar and player let you return to Strict Mode in one click. Direct links require Watch and use a separate daily allowance. Settings manage limits and local history. Firefox private access is optional. When enabled, private playback uses the shared allowances and warning count but stays out of history.
+The development build starts in Strict Mode. Open **Settings → Advanced → Intentional Mode** to enter. Shorts appear automatically on Home and in search. Choose one and press Play. The toolbar and player let you return to Strict Mode in one click. Direct links require Watch and use a separate daily allowance. Settings manage limits and local history. Firefox private access is optional. When enabled, private playback uses the shared allowances and warning count but stays out of history.
 
 Use a disposable Firefox profile. The review build is unsigned. Firefox removes temporary extensions on restart. Signed restart and upgrade checks remain open. See the [current progress log](progress/README.md) for release checks.
 

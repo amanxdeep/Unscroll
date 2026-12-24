@@ -95,28 +95,11 @@ yt-tab-shape[tab-title="Shorts" i],
     a[href^="https://m.youtube.com/shorts/"],
     a[href^="https://youtube.com/shorts/"]
   )
-):not(html[data-unscroll-reveal] :is(ytd-search, ytm-search) *) {
+):not(
+  html[data-unscroll-reveal="home"] *,
+  html[data-unscroll-reveal="search"] :is(ytd-search, ytm-search) *
+) {
   display: none !important;
-}
-
-#unscroll-reveal {
-  position: fixed;
-  z-index: 2100;
-  right: 24px;
-  bottom: 24px;
-  background: #ffcd75;
-  color: #231b0a;
-  border: 1px solid #705424;
-  border-radius: 24px;
-  padding: 11px 20px;
-  font:
-    600 15px system-ui,
-    sans-serif;
-  cursor: pointer;
-}
-#unscroll-reveal:focus-visible {
-  outline: 3px solid #116342;
-  outline-offset: 3px;
 }
 
 #unscroll-exit,

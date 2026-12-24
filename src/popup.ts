@@ -16,7 +16,11 @@ function popup() {
     mode.classList.toggle('active', active)
     mode.classList.toggle('spent', !active && !available)
     exit.hidden = !active
-    notice.textContent = active || available ? '' : 'That’s enough for today.'
+    notice.textContent = active
+      ? 'Choose a Short on YouTube Home or in search results, then press Play.'
+      : available
+        ? ''
+        : 'That’s enough for today.'
   }
 
   exit.onclick = () => request('strict').catch(failed)
