@@ -29,3 +29,5 @@ Record the released version, public links and installation verification.
 2026-12-24 · The supplied bundle and XPI matched the accompanying SHA-256 list. All 21 files in the original unsigned package matched a rebuild of f75cf5f after normalizing line endings. A clean build of cf0c677 produced a 26,506-byte unsigned review XPI. No signing, store submission or release publication.
 
 2026-12-24 · The final unsigned d98457e review build was 26,747 bytes. SHA-256 was b042653ad76f03d8abce8e9c7f1c1ce08c23c9a4683257d43451f97830d97084. Firefox loaded it temporarily. See [integration review](M8-beta.md#integration-review) for live results and remaining checks.
+
+2026-12-24 · The unsigned 13a3755 XPI contains 25 files and measures 29,350 bytes compressed, 85,337 bytes unpacked. SHA-256 is f0a3acd15b82fc05b2a86185f147b57eb2534071e783f67f5936dabba9e788b9. All workspace and clean-build file hashes matched. Firefox 162.0.2 installed the package temporarily in an isolated profile. Permanent installation returned ERROR_SIGNEDSTATE_REQUIRED. Obtain a signed test build before verifying persistent restart, disable/re-enable and upgrade. No security preferences were changed.
