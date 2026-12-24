@@ -136,11 +136,21 @@ async function main() {
       assert.ok(await js(video + '.paused'))
       const replay = async () => {
         await driver.findElement(By.xpath('//button[text()="Replay"]')).click()
-        await driver.wait(
-          () => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),
-          15000,
-          'Replay failed to start original clip'
-        )
+        await driver
+          .wait(
+            () => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),
+            15000,
+            'Replay failed to start original clip'
+          )
+          .catch(async (error) => {
+            console.error(
+              'Replay state',
+              await js(`({route:location.pathname,gate:document.querySelector('#unscroll-gate[open] h2')?.textContent,
+            ready:document.querySelector('video')?.readyState,navigation:performance.getEntriesByType('navigation')[0]?.type,
+            timing:document.body.dataset.replayTiming})`)
+            )
+            throw error
+          })
       }
       await replay()
       await change('/watch?v=lecture')

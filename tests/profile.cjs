@@ -46,6 +46,9 @@ async function profile(autoplay, run) {
       fs.appendFileSync(
         path.join(tmp, 'content.js'),
         `
+        if (location.pathname === '/shorts/first') document.addEventListener('DOMContentLoaded',async()=>{
+          document.body.dataset.replayTiming=JSON.stringify(await browser.runtime.sendMessage('timing'))
+        })
         if (location.pathname === '/lab') document.addEventListener('request', async () => {
           const el = document.body
           const answer = await browser.runtime.sendMessage({lab:JSON.parse(el.dataset.request)})
@@ -56,7 +59,15 @@ async function profile(autoplay, run) {
       fs.appendFileSync(
         path.join(tmp, 'background.js'),
         `
+        let replayTiming
+        const originalEntry=entry
+        entry=(tab,id,start)=>{
+          const hint=links.get(tab.id)
+          if(hint?.replay) replayTiming={delay:start-hint.created,elapsed:Date.now()-hint.created}
+          return originalEntry(tab,id,start)
+        }
         browser.runtime.onMessage.addListener((msg,sender) => {
+          if(msg==='timing') return Promise.resolve(replayTiming??null)
           if (!msg.lab || sender.url !== ${JSON.stringify(origin + '/lab')}) return
           return (async () => {
             const {settings,open,restore,openPage} = msg.lab
