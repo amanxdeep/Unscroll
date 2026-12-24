@@ -3,6 +3,7 @@ interface Settings {
   replay?: 'direct' | 'intentional'
   youtubeOpener: boolean
   search: boolean
+  searchUrl?: string
   intentional?: number
   direct: number
 }
@@ -15,12 +16,10 @@ type Claim = {
   resume: boolean
   total: number
   id?: string
-  due?: number
-  base?: number
 }
 
 type ClaimResult =
-  | { ok: true; remaining: number; due: number; base: number }
+  | { ok: true; remaining: number }
   | { ok: false; reason: 'focus' | 'warning' | 'busy' | 'mode' | 'stop' | 'too-long' }
 type LimitRequest =
   { type: 'setLimit'; bucket: Allowance; minutes: number } | { type: 'cancelLimit'; bucket: Allowance }

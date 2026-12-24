@@ -12,6 +12,7 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   font-size: 21px;
   font-weight: 750;
   margin-bottom: 16px;
@@ -87,4 +88,9 @@ p:empty {
   :focus-visible {
     outline-color: #90caff;
   }
+}
+
+strong.spent {
+  background: #ffd9d9;
+  color: #7a1515;
 }

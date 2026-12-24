@@ -11,6 +11,7 @@ type PlaybackLease = {
   normal?: boolean
   videoId?: string
   grace?: boolean
+  revoked?: boolean
 }
 async function getLease(): Promise<PlaybackLease | undefined> {
   const { playbackLease } = await browser.storage.session.get('playbackLease')
@@ -59,7 +60,7 @@ async function charge(
   extra: Record<string, HistoryDay> = {}
 ) {
   const bucket = lease.bucket
-  const qualifies = progress.qualified && (!lease.qualified || lease.due !== state.due)
+  const qualifies = seconds > 0 && progress.qualified && (!lease.qualified || lease.due !== state.due)
   const left = state[bucket] - seconds
   const update: Record<string, number | HistoryDay> = { ...extra, [bucket]: Math.max(0, left) }
   const overrun = overrunKey(bucket)
@@ -109,7 +110,11 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
           )
         : {}
     const total = Math.max(lease.total, receipt.total)
-    const progress = { due: state.due, total, dayBase: total - after, qualified: after >= 3 }
+    // Keep the old boundary until a receipt actually includes new-day playback.
+    const progress =
+      after === 0
+        ? { due: lease.due, total, dayBase: priorBase, qualified: lease.qualified || total - priorBase >= 3 }
+        : { due: state.due, total, dayBase: total - after, qualified: after >= 3 }
     const warningCount = await charge(lease, state, after, progress, history)
     if (warningCount !== undefined) await openViewingWarning(lease, warningCount)
     return { ok: false, reason: 'reset', remaining: state[lease.bucket] - after }
@@ -129,11 +134,24 @@ async function recordReceipt(lease: PlaybackLease, receipt: Receipt) {
 async function acceptReceipt(tab: number, receipt: Receipt, release = false) {
   const lease = await getLease()
   if (!lease || lease.tab !== tab || lease.token !== receipt.token) {
-    if (release) await forgetSuspended(tab, receipt.token)
+    if (release) {
+      await forgetSuspended(tab, receipt.token)
+      await restoreIfSpent()
+    }
     return { ok: false }
   }
   const result = await recordReceipt(lease, receipt)
+  const stopped = result.remaining <= -30
+  if (
+    lease.bucket === 'intentional' &&
+    (lease.revoked || !(await browser.storage.session.get('active')).active)
+  ) {
+    if (release) await browser.storage.session.remove('playbackLease')
+    return { ok: false, reason: 'mode' }
+  }
   if (release) await browser.storage.session.remove('playbackLease')
+  if (lease.bucket === 'intentional' && (release || stopped) && result.remaining <= 0) await changeMode(false)
+  if (stopped) return { ok: false, reason: 'stop' }
   if (!release && result.ok && !(await foreground(tab))) return { ...result, ok: false, reason: 'focus' }
   return result
 }
@@ -148,7 +166,16 @@ async function pauseLease(lease: PlaybackLease) {
     return true
   } catch {
     // A closed tab has no live player. If it still exists, fail closed.
-    return !(await browser.tabs.get(lease.tab).catch(() => undefined))
+    const tab = await browser.tabs.get(lease.tab).catch(() => undefined)
+    if (!tab) return true
+    // Firefox can hide URLs outside host permissions. Verify a completed navigation by host query.
+    if (!tab.url && tab.status === 'complete') return !(await youtubeTabs()).some((t) => t.id === lease.tab)
+    return (
+      !!tab.url &&
+      URL.canParse(tab.url) &&
+      !onYouTube(new URL(tab.url)) &&
+      new URL(tab.url).hostname !== 'youtu.be'
+    )
   }
 }
 async function claimPlayback(tab: number, request: Claim): Promise<ClaimResult> {
@@ -162,11 +189,21 @@ async function claimPlayback(tab: number, request: Claim): Promise<ClaimResult> 
     return { ok: false, reason: 'focus' }
   if (request.bucket === 'intentional' && (await getViewingWarning())) return { ok: false, reason: 'warning' }
   let owner = await getLease()
-  const same = owner?.tab === tab && owner?.token === request.token && owner?.bucket === request.bucket
+  const same =
+    !owner?.revoked &&
+    (!owner?.videoId || owner.videoId === request.id) &&
+    owner?.tab === tab &&
+    owner?.token === request.token &&
+    owner?.bucket === request.bucket
   if (owner && !same) {
     if (!(await pauseLease(owner))) return { ok: false, reason: 'busy' }
     const paused = await getLease()
-    if (paused && paused.tab !== tab && (await browser.tabs.get(paused.tab).catch(() => undefined))) {
+    if (
+      paused &&
+      !paused.revoked &&
+      paused.tab !== tab &&
+      (await browser.tabs.get(paused.tab).catch(() => undefined))
+    ) {
       const state = await balances()
       const suspended = await suspendedPlays()
       paused.grace =
@@ -184,7 +221,7 @@ async function claimPlayback(tab: number, request: Claim): Promise<ClaimResult> 
   if (!(await foreground(tab))) return { ok: false, reason: 'focus' }
   const state = await balances()
   if (request.bucket === 'intentional' && !(await browser.storage.session.get('active')).active)
-    return { ok: false, reason: 'mode' }
+    return { ok: false, reason: state.intentional <= 0 ? 'stop' : 'mode' }
   if (request.bucket === 'intentional' && (await getViewingWarning())) return { ok: false, reason: 'warning' }
   const remaining = state[request.bucket]
   const remembered = (await suspendedPlays())[tab]
@@ -192,10 +229,12 @@ async function claimPlayback(tab: number, request: Claim): Promise<ClaimResult> 
     request.resume &&
     remembered?.token === request.token &&
     remembered.bucket === request.bucket &&
+    (!remembered.videoId || remembered.videoId === request.id) &&
     remembered.due === state.due
       ? remembered
       : undefined
   const sameDay = same && owner?.due === state.due
+  const continuing = request.resume && (sameDay || !!resumable)
   const remainingWithGrace = remaining - state[overrunKey(request.bucket)]
   if (
     remaining <= 0 &&
@@ -206,41 +245,30 @@ async function claimPlayback(tab: number, request: Claim): Promise<ClaimResult> 
     )
   )
     return { ok: false, reason: 'stop' }
-  if (!request.resume && gate(remaining, request.duration) !== 'allow')
-    return { ok: false, reason: 'too-long' }
+  if (!continuing && gate(remaining, request.duration) !== 'allow') return { ok: false, reason: 'too-long' }
   if (resumable) {
     owner = resumable
     // Claim reenables only this original play; a new play has a different token.
     await browser.storage.session.set({ playbackLease: owner })
-  } else if (!sameDay) {
+  } else if (!continuing) {
     // Incognito must positively be known false before retaining an identifier.
     const source = await browser.tabs.get(tab).catch(() => undefined)
     const normal = source?.incognito === false
-    const base =
-      request.due === state.due &&
-      request.base !== undefined &&
-      Number.isFinite(request.base) &&
-      request.base >= 0 &&
-      request.base <= request.total
-        ? request.base
-        : request.due === state.due
-          ? 0
-          : request.total
     owner = {
       tab,
       token: request.token,
       bucket: request.bucket,
       due: state.due,
       total: request.total,
-      qualified: request.total - base >= 3,
-      dayBase: base,
+      qualified: false,
+      dayBase: request.total,
       normal
     }
     if (normal && typeof request.id === 'string' && /^[\w-]+$/.test(request.id)) owner.videoId = request.id
     await browser.storage.session.set({ playbackLease: owner })
   }
   await forgetSuspended(tab)
-  return { ok: true, remaining: remainingWithGrace, due: state.due, base: owner?.dayBase ?? 0 }
+  return { ok: true, remaining: remainingWithGrace }
 }
 async function enforceForeground() {
   const lease = await getLease()
@@ -255,5 +283,11 @@ browser.windows.onFocusChanged.addListener(() => {
 // Keep a closed tab's lease until its final receipt or the next claim; the
 // latter detects the closed tab. This avoids dropping a late pagehide receipt.
 browser.tabs.onRemoved.addListener((id) => {
-  void serial(() => forgetSuspended(id))
+  void serial(async () => {
+    await forgetSuspended(id)
+    const owner = await getLease()
+    if (owner?.tab === id && owner.bucket === 'intentional' && (await balances()).intentional === 0)
+      await changeMode(false)
+    else await restoreIfSpent()
+  })
 })

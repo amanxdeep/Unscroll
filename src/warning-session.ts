@@ -10,9 +10,14 @@ async function clearViewingWarning() {
 async function openViewingWarning(lease: PlaybackLease, count: number) {
   if (!(await browser.storage.session.get('active')).active || (await getViewingWarning())) return
   const warning: ViewingWarning = { tab: lease.tab, token: lease.token, count, openedAt: Date.now() }
-  await browser.storage.session.set({ viewingWarning: warning })
-  browser.alarms.create(warningAlarm, { when: warning.openedAt + 30000 })
-  void notifyTab(lease.tab, { type: 'viewingWarning', ...warning }).catch(() => {})
+  try {
+    await browser.storage.session.set({ viewingWarning: warning })
+    browser.alarms.create(warningAlarm, { when: warning.openedAt + 30000 })
+    if ((await notifyTab(lease.tab, { type: 'viewingWarning', ...warning })) !== true) await changeMode(false)
+  } catch {
+    // A consumed threshold must interrupt access even if delivery fails.
+    await changeMode(false)
+  }
 }
 async function continueViewing(tab: number, token: string) {
   const warning = await getViewingWarning()

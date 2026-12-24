@@ -94,6 +94,7 @@ browser.runtime.onMessage.addListener((input: Command | ActionRequest, sender) =
         const state = changeLimit(await balances(), message.bucket, message.minutes, Date.now())
         await browser.storage.local.set(state)
         scheduleAccountingWake(state)
+        if (message.bucket === 'intentional' && state.intentional === 0) await restoreIfSpent()
         return true
       })
     if (message?.type === 'cancelLimit' && buckets.includes(message.bucket))
@@ -139,7 +140,15 @@ browser.runtime.onMessage.addListener((input: Command | ActionRequest, sender) =
       return serial(() => continueViewing(tab, message.token))
     const release = message?.type === 'release'
     if ((message?.type === 'receipt' || release) && validReceipt(message))
-      return serial(() => acceptReceipt(tab, message, release))
+      return serial(async () => {
+        try {
+          return await acceptReceipt(tab, message, release)
+        } catch (error) {
+          // The sending page may be gone. Retry its final cumulative receipt once in this queue slot.
+          if (!release) throw error
+          return acceptReceipt(tab, message, true)
+        }
+      })
   }
 })
 
@@ -167,6 +176,10 @@ async function entry(tab: browser.tabs.Tab, id: string, navigationStart?: number
   return {
     replay: clicked ? hint.replay : undefined,
     youtubeOpener: !!clicked || (!!source && onYouTube(source)),
+    searchUrl:
+      source && onYouTube(source) && source.pathname === '/results' && parent?.incognito === tab.incognito
+        ? source.href
+        : undefined,
     search: !!(clicked && hint.search) || source?.pathname === '/results',
     active: !!active,
     intentional: active || !state.intentional ? state.intentional : undefined,

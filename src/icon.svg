@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>Unscroll</title>
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="#116342"/>
+  <path d="M12 12v13a11 11 0 0 0 22 0V12m-7 7 7-7 7 7" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

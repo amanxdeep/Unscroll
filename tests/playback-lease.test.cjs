@@ -53,6 +53,7 @@ function setup() {
       },
       sendMessage: async (_id, message) => {
         if (failPause) throw Error('no response')
+        if (message.type === 'viewingWarning') return true
         return message.type === 'pauseLease' ? { token: message.token, total: finalTotal } : undefined
       }
     },
@@ -93,6 +94,8 @@ function setup() {
   return {
     claim,
     receipt,
+    tabs,
+    tabMessage: (id, msg) => messages[0](msg, { tab: tabs.get(id), frameId: 0 }),
     localStore: local,
     sessionStore: session,
     local: local.data,
@@ -399,4 +402,151 @@ test('F07 failed session update at rollover does not duplicate either day', asyn
   await a.receipt(1, 'split', 2)
   assert.equal(a.local.direct, 299.5)
   assert.equal(a.local['history:' + due].direct, 1.5)
+})
+
+const play = {
+  type: 'claim',
+  token: 'x',
+  bucket: 'intentional',
+  duration: 1,
+  resume: true,
+  total: 0,
+  id: 'clip'
+}
+test('001 only a matching current-day lease exempts a resume from duration preflight', async () => {
+  const a = setup()
+  const long = { ...play, duration: 91 }
+  assert.equal((await a.tabMessage(1, long)).reason, 'too-long')
+  await a.tabMessage(1, { ...play, resume: false })
+  await a.receipt(1, 'x', 4)
+  assert.equal((await a.tabMessage(1, { ...long, total: 4 })).ok, true)
+  assert.equal((await a.tabMessage(1, { ...long, token: 'y' })).reason, 'too-long')
+  a.advance(25 * 3600000)
+  assert.equal((await a.tabMessage(1, { ...long, total: 4 })).reason, 'too-long')
+})
+test('002 untrusted cumulative totals cannot prequalify new viewing', async () => {
+  const a = setup()
+  await a.balances()
+  const result = await a.tabMessage(1, { ...play, total: 4, due: a.local.due })
+  assert.equal(result.ok, true)
+  await a.receipt(1, 'x', 7)
+  assert.equal(a.local.intentional, 57)
+  assert.equal(a.local.views, 1)
+  assert.equal((await a.send('history')).day.unique, 1)
+})
+test('003 multiple delayed receipts stay on the old day until the first crossing', async () => {
+  const a = setup()
+  await a.claim(1, 'x')
+  const old = a.local.due
+  const reset = new Date(old)
+  reset.setDate(reset.getDate() + 1)
+  reset.setHours(4, 0, 0, 0)
+  a.setTime(+reset + 500)
+  for (const [total, at] of [
+    [0.8, -100],
+    [0.89, -10],
+    [0.89, -10],
+    [1.09, 190]
+  ]) {
+    await a.tabMessage(1, { type: 'receipt', token: 'x', total, at: +reset + at })
+  }
+  assert.ok(Math.abs(a.local.direct - 299.81) < 1e-6)
+  assert.ok(Math.abs(a.local['history:' + old].direct - 0.9) < 1e-6)
+})
+test('004 confirmed navigation off site retires an unreachable owner', async () => {
+  const a = setup()
+  await a.claim(1, 'old')
+  a.tabs.get(1).url = 'https://example.org/'
+  a.focus(2)
+  a.blockPause()
+  assert.equal((await a.claim(2, 'new')).ok, true)
+  await a.receipt(1, 'old', 10, true)
+  assert.equal(a.session.playbackLease.token, 'new')
+})
+test('005 missed Strict broadcast denies continuation and settles the final tail once', async () => {
+  const a = setup()
+  await a.claim(1, 'x', 'intentional')
+  a.blockPause()
+  await a.send('strict', 'popup.html')
+  assert.equal((await a.receipt(1, 'x', 1)).ok, false)
+  assert.equal((await a.receipt(1, 'x', 1)).ok, false)
+  await a.receipt(1, 'x', 1.1, true)
+  assert.equal(a.local.intentional, 58.9)
+  assert.equal(a.session.playbackLease, undefined)
+})
+test('006 exhaustion restores Strict on release and settings-only decreases', async () => {
+  const a = setup()
+  await a.claim(1, 'x', 'intentional')
+  await a.receipt(1, 'x', 61, true)
+  assert.equal(a.session.active, false)
+  const b = setup()
+  await b.balances()
+  b.local.limits = { intentional: 120 }
+  b.local.intentional = 55
+  await b.send({ type: 'setLimit', bucket: 'intentional', minutes: 1 }, 'settings.html')
+  assert.equal(b.session.active, false)
+})
+test('008 delayed checkpoint denies more playback at the grace cutoff', async () => {
+  const a = setup()
+  await a.claim(1, 'x')
+  assert.equal((await a.receipt(1, 'x', 333)).reason, 'stop')
+  assert.equal(a.local.directOverrun, 33)
+})
+test('009 warning storage failure cannot silently authorize further viewing', async () => {
+  const a = setup()
+  await a.claim(1, 'x', 'intentional')
+  a.local.views = 1
+  a.local.nextWarning = 2
+  const save = a.sessionStore.set
+  a.sessionStore.set = async (data) => {
+    if (data.viewingWarning) throw Error('warning failure')
+    return save(data)
+  }
+  await a.receipt(1, 'x', 3).catch(() => {})
+  a.sessionStore.set = save
+  assert.equal(a.session.active, false)
+  assert.equal(a.local.views, 2)
+})
+test('015 a missing bucket does not refill intact daily usage', async () => {
+  const a = setup()
+  await a.balances()
+  Object.assign(a.local, { intentional: 7, views: 4, nextWarning: 5 })
+  delete a.local.direct
+  const s = await a.balances()
+  assert.deepEqual([s.intentional, s.views, s.nextWarning, s.direct], [7, 4, 5, 0])
+})
+
+test('010 a failed final debit retries once even if the sender unloads', async () => {
+  const a = setup()
+  await a.claim(1, 'tail')
+  const save = a.localStore.set
+  let writes = 0
+  a.localStore.set = async (data) => {
+    if (++writes === 1) throw Error('storage')
+    return save(data)
+  }
+  await a.tabMessage(1, { type: 'release', token: 'tail', total: 3 })
+  assert.equal(writes, 2)
+  assert.equal(a.local.direct, 297)
+  assert.equal(a.session.playbackLease, undefined)
+  await a.claim(1, 'next')
+  writes = 0
+  a.localStore.set = async () => {
+    writes++
+    throw Error('quota')
+  }
+  await assert.rejects(a.tabMessage(1, { type: 'release', token: 'next', total: 2 }), /quota/)
+  assert.equal(writes, 2)
+  assert.equal(a.local.direct, 297)
+})
+test('009 failure to notify the warning tab ends the session', async () => {
+  const a = setup()
+  await a.claim(1, 'w', 'intentional')
+  a.local.views = 1
+  a.local.nextWarning = 2
+  a.blockPause()
+  const result = await a.receipt(1, 'w', 3)
+  assert.equal(result.ok, false)
+  assert.equal(a.session.active, false)
+  assert.equal(a.local.views, 2)
 })

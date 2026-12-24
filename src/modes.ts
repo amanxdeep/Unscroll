@@ -20,8 +20,29 @@ async function balances(): Promise<DailyBalances> {
     'pendingLimits'
   ])) as Partial<DailyBalances>
   const now = Date.now()
+  if (stored.due !== undefined && (!Number.isFinite(stored.due) || stored.due <= 0))
+    throw Error('Invalid reset boundary')
+  if (
+    stored.pendingLimits &&
+    Object.keys(stored.pendingLimits).some((key) => key !== 'direct' && key !== 'intentional')
+  )
+    throw Error('Unknown pending limit')
+  for (const bucket of buckets) {
+    const limit = stored.limits?.[bucket]
+    if (limit !== undefined && (typeof limit !== 'number' || !choices[bucket].includes(limit / 60)))
+      throw Error('Invalid stored limit')
+    const pending = stored.pendingLimits?.[bucket]
+    if (
+      pending !== undefined &&
+      (!pending ||
+        typeof pending.limit !== 'number' ||
+        !Number.isFinite(pending.at) ||
+        !choices[bucket].includes(pending.limit / 60))
+    )
+      throw Error('Invalid pending limit')
+  }
   const due = resetDue(now, stored.due)
-  if (due !== stored.due || stored.intentional === undefined || stored.direct === undefined) {
+  if (due !== stored.due && (stored.due !== undefined || Object.keys(stored).length === 0)) {
     const daily: DailyBalances = {
       due,
       intentional: stored.limits?.intentional ?? defaultLimits.intentional,
@@ -37,6 +58,13 @@ async function balances(): Promise<DailyBalances> {
     await browser.storage.local.set(state)
     scheduleAccountingWake(state)
     return state
+  }
+  if (stored.due === undefined) throw Error('Missing daily boundary')
+  for (const bucket of buckets) {
+    const value = stored[bucket]
+    if (value === undefined || !Number.isFinite(value) || value < 0) stored[bucket] = 0
+    const overrun = stored[overrunKey(bucket)]
+    if (overrun !== undefined && (!Number.isFinite(overrun) || overrun < 0)) throw Error('Invalid overrun')
   }
   // Earlier profiles may have a balance without an overrun counter.
   const state = { intentionalOverrun: 0, directOverrun: 0, ...stored } as DailyBalances
@@ -62,6 +90,9 @@ async function changeMode(enabled: boolean) {
   const active = enabled && intentional > 0 && tabs.length > 0
   await browser.storage.session.set({ active })
   if (!active) {
+    const owner = await getLease()
+    if (owner?.bucket === 'intentional' && !owner.revoked)
+      await browser.storage.session.set({ playbackLease: { ...owner, revoked: true } })
     await clearViewingWarning()
     await dropIntentionalSuspensions()
   }
@@ -71,6 +102,29 @@ async function changeMode(enabled: boolean) {
   }
   if (active) await checkFocus()
   return active
+}
+
+async function restoreIfSpent() {
+  if (!(await browser.storage.session.get('active')).active) return
+  const state = await balances()
+  if (state.intentional > 0) return
+  const owner = await getLease()
+  if (state.intentionalOverrun < 30) {
+    if (
+      owner?.bucket === 'intentional' &&
+      !owner.revoked &&
+      owner.due === state.due &&
+      owner.total > (owner.dayBase ?? 0)
+    )
+      return
+    if (
+      Object.values(await suspendedPlays()).some(
+        (play) => play.bucket === 'intentional' && play.grace && play.due === state.due
+      )
+    )
+      return
+  }
+  await changeMode(false)
 }
 
 async function checkFocus() {

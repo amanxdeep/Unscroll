@@ -1,6 +1,6 @@
 function popup() {
   requiredElement('#settings').onclick = () => {
-    void browser.runtime.openOptionsPage()
+    void browser.runtime.openOptionsPage().catch(failed)
   }
   const form = requiredElement<HTMLFormElement>('form')
   const entryPhrase = requiredElement('b', form).textContent
@@ -13,6 +13,11 @@ function popup() {
   let timer: number | undefined
   let ready = Infinity
 
+  function failed() {
+    notice.textContent = 'Unable to contact Unscroll. Reopen the popup to try again.'
+    if (mode.textContent === 'Checking…') mode.textContent = 'Status unavailable'
+    if (!form.hidden) tick()
+  }
   async function refresh() {
     const { active, available, allowed } = await request('status')
     clearInterval(timer)
@@ -21,6 +26,7 @@ function popup() {
     requiredElement('#private').hidden = allowed
     mode.textContent = active ? 'Intentional Mode' : 'Strict Mode'
     mode.classList.toggle('active', active)
+    mode.classList.toggle('spent', !active && !available)
     exit.hidden = !active
     begin.hidden = active || !available
     notice.textContent = active || available ? '' : 'That’s enough for today.'
@@ -58,16 +64,20 @@ function popup() {
     event.preventDefault()
     if (confirm.disabled) return
     confirm.disabled = true
-    if (!(await request('enable'))) {
-      await refresh()
-      if (!begin.hidden) notice.textContent = 'Open YouTube first.'
+    try {
+      if (!(await request('enable'))) {
+        await refresh()
+        if (!begin.hidden) notice.textContent = 'Open YouTube first.'
+      }
+    } catch {
+      failed()
     }
   }
-  exit.onclick = () => request('strict')
-  requiredElement('#cancel').onclick = refresh
+  exit.onclick = () => request('strict').catch(failed)
+  requiredElement('#cancel').onclick = () => refresh().catch(failed)
   browser.storage.session.onChanged.addListener((changes) => {
-    if (changes.active) void refresh()
+    if (changes.active) void refresh().catch(failed)
   })
-  void refresh()
+  void refresh().catch(failed)
 }
 popup()

@@ -148,6 +148,21 @@ async function run(origin, pref) {
       await playing()
       assert.equal(await js('document.querySelectorAll("video")[1].paused'), true)
       console.log('PASS Watch selects the active replacement player')
+      await driver.executeScript(`
+        const current=document.querySelector('video')
+        window.detached=current
+        const next=current.cloneNode()
+        next.autoplay=true
+        current.replaceWith(next)
+      `)
+      await driver.wait(async () => (await title()) === paused, 5000, 'Replacement requires Play')
+      assert.ok(await js('window.detached.paused && document.querySelector("video").paused'))
+      await click('Play')
+      await driver.wait(() => js('!document.querySelector("video").paused'), 5000)
+      await driver.executeScript('document.querySelector("video").src="/media?duration=7"')
+      await driver.wait(async () => (await title()) === paused, 5000, 'Reused player requires Play')
+      assert.equal(await js('document.querySelector("video").paused'), true)
+      console.log('PASS replacement and source reuse stop playback until Play')
       await visit('/shorts/a?duration=12')
       await prompt(watch)
       await driver.executeScript('document.querySelector("video").muted = false')
@@ -220,6 +235,31 @@ async function run(origin, pref) {
       await visit('/redirect')
       await playing()
       assert.equal(await noGate(), true)
+      await visit('/watch?v=late')
+      await playing()
+      await driver.executeScript(`
+        const proof=document.createElement('link')
+        proof.rel='canonical'
+        proof.href='/shorts/other'
+        document.head.append(proof)
+        document.dispatchEvent(new Event('yt-page-data-updated'))
+      `)
+      assert.equal(await noGate(), true)
+      await driver.executeScript("document.querySelector('link[rel=canonical]').href='/shorts/late'")
+      await driver.wait(async () => (await title()) === watch, 5000)
+      assert.equal(
+        await js('document.querySelector("video").paused && document.querySelector("video").muted'),
+        true
+      )
+      assert.equal(await js('document.activeElement.id'), 'unscroll-heading')
+      assert.equal(
+        await js(
+          'document.activeElement.dispatchEvent(new WheelEvent("wheel",{bubbles:true,cancelable:true}))'
+        ),
+        true
+      )
+      console.log('PASS late matching evidence, focus and dialog scrolling')
+      await visit('/watch?v=regular')
       console.log('PASS M1.2 fixture regular and canonical-proven /watch, including local redirects')
 
       await openTab('New tab')
@@ -304,6 +344,22 @@ async function run(origin, pref) {
       await driver.close()
       await driver.switchTo().window(previous)
 
+      await visit(results)
+      await openTab('New tab')
+      await prompt(play)
+      await click('Play')
+      await playing()
+      await seekEnd()
+      await prompt(end, 1)
+      await click('Back to Search')
+      await driver.wait(
+        async () => (await driver.getCurrentUrl()) === origin + results,
+        5000,
+        'New tab lost original search'
+      )
+      await driver.close()
+      await driver.switchTo().window(previous)
+      console.log('PASS Back to Search in a new tab')
       const before = numbers(await settings({ intentional: 60 }))
       await visit('/watch?v=course&list=course&duration=2')
       await playing()

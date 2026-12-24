@@ -8,6 +8,10 @@ const regular = process.env.UNSCROLL_REGULAR_ID || 'hD6q5fAvLuQ'
 const youtube = 'https://www.youtube.com'
 const watch = 'Watch this one Short?'
 
+function inconclusive(...args) {
+  process.exitCode = 1
+  console.log(...args)
+}
 async function main() {
   const options = new firefox.Options()
     .addArguments('-headless')
@@ -60,7 +64,7 @@ async function main() {
         return true
       } catch (problem) {
         if (!(problem instanceof error.TimeoutError)) throw problem
-        console.log('INCONCLUSIVE page load timed out')
+        inconclusive('INCONCLUSIVE page load timed out')
         return false
       }
     }
@@ -83,7 +87,7 @@ async function main() {
         ((classified && state.gate !== expectedGate) ||
           (expectedGate && state.duration && (state.paused === false || state.position > 0)))
       const status = fail ? 'FAIL' : result ? 'PASS' : 'INCONCLUSIVE'
-      if (fail) process.exitCode = 1
+      if (fail || !result) process.exitCode = 1
       console.log(status, label, id, JSON.stringify(state))
       return result
     }
@@ -134,7 +138,7 @@ async function main() {
           } else throw Error('Live Watch did not start: ' + JSON.stringify(await snapshot()))
         }
         if (id === regular && state && shortDuration && Math.abs(state.duration - shortDuration) > 15) {
-          console.log('INCONCLUSIVE duration match', shortDuration, state.duration)
+          inconclusive('INCONCLUSIVE duration match', shortDuration, state.duration)
         }
       }
       await driver.close()
@@ -178,7 +182,7 @@ async function main() {
         25000
       )
       if (!layout) {
-        console.log('INCONCLUSIVE no Shorts surfaces', route)
+        inconclusive('INCONCLUSIVE no Shorts surfaces', route)
         continue
       }
       const mixed = route.startsWith('/results') || route === '/@NASA'
@@ -194,7 +198,7 @@ async function main() {
         const a = document.querySelector('ytd-playlist-panel-video-renderer:not([selected]) a[href*="index=2"]')
         return a && a.href`)
       )
-      if (!next) console.log('INCONCLUSIVE no second lesson in playlist')
+      if (!next) inconclusive('INCONCLUSIVE no second lesson in playlist')
       else {
         const id = new URL(next).searchParams.get('v')
         await inspect('Course 1', 'nykOeWgQcHM')

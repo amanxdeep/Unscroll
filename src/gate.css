@@ -6,6 +6,9 @@
   border-radius: 18px;
   padding: 28px;
   max-width: min(380px, 80vw);
+  max-height: 80vh;
+  overflow: auto;
+  overscroll-behavior: contain;
   font:
     16px system-ui,
     sans-serif;

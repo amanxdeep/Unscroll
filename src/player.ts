@@ -1,11 +1,10 @@
-let viewingWarningHandler: ((message: ViewingWarningMessage) => void) | undefined
+let viewingWarningHandler: ((message: ViewingWarningMessage) => boolean) | undefined
 
 let leasePauseHandler: ((message: PauseMessage) => Promise<unknown> | undefined) | undefined
 browser.runtime.onMessage.addListener((message: TabMessage) => {
   if (message?.type === 'pauseLease') return leasePauseHandler?.(message) ?? Promise.resolve(false)
   if (message?.type === 'viewingWarning') {
-    viewingWarningHandler?.(message)
-    return
+    return Promise.resolve(viewingWarningHandler?.(message) ?? false)
   }
 })
 
@@ -30,8 +29,6 @@ function guard(
   let search = false
   let meter: PlaybackMeter | undefined
   let token: string | undefined
-  let playDue: number | undefined
-  let playBase = 0
   let starting = false
   let pendingToken: string | undefined
   let timer: number | undefined
@@ -49,6 +46,13 @@ function guard(
     if (!video.muted) video.muted = true
     video.pause()
   }
+  document.addEventListener(
+    'fullscreenchange',
+    () => {
+      if (warning.isConnected) (document.fullscreenElement ?? document.body).append(warning)
+    },
+    { signal }
+  )
   const overlay = createGate(
     signal,
     selected,
@@ -83,6 +87,7 @@ function guard(
   browser.runtime.onMessage.addListener(modeChanged)
   function balancesChanged(changes: Record<string, browser.storage.StorageChange>) {
     if (!settings || signal.aborted) return
+    if (!changes.direct && !changes.intentional) return
     if (changes.direct && typeof changes.direct.newValue === 'number')
       settings.direct = changes.direct.newValue
     if (changes.intentional && typeof changes.intentional.newValue === 'number') {
@@ -92,6 +97,7 @@ function guard(
     const balance = fromYouTube ? changes.intentional : changes.direct
     if (balance && balance.oldValue === 0 && Number(balance.newValue) > 0 && overlay.screen === 'exhausted')
       started = false
+    if (!balance || balance.oldValue === balance.newValue) return
     if (!started) update()
     else if (overlay.screen === 'end' && (fromYouTube ? settings.intentional : settings.direct) === 0)
       show('exhausted')
@@ -119,6 +125,10 @@ function guard(
     if (send && (seconds > 0 || release)) {
       const settledToken = token
       void request({ type: release ? 'release' : 'receipt', ...receipt })
+        .catch((error) => {
+          if (release) throw error
+          return request({ type: 'receipt', ...receipt })
+        })
         .then((result) => {
           if (release || signal.aborted || token !== settledToken || !allowed || !meter) return
           if (!result?.ok) {
@@ -134,6 +144,8 @@ function guard(
               final.total > receipt.total
             )
               void request({ type: 'receipt', ...final }).catch(() => {})
+            if (result?.reason === 'stop') return show('exhausted')
+            if (result?.reason === 'mode') return show('mode')
             show('paused', () => start(video, true))
           } else if (typeof result.remaining === 'number') {
             reconcile(meter, receipt.total, result.remaining)
@@ -145,7 +157,7 @@ function guard(
           allowed = null
           settle(false)
           if (video) hold(video)
-          show('recordError')
+          show('recordError', video ? () => start(video, true) : undefined)
         })
     }
     if (meter.remaining <= 0) warning.remove()
@@ -175,9 +187,9 @@ function guard(
       overlay.screen === 'warning' ||
       !settings?.active
     )
-      return
+      return false
     const video = allowed ?? currentPlayer()
-    if (!video || !meter || meter.remaining <= -30 || !document.body) return
+    if (!video || !meter || meter.remaining <= -30 || !document.body) return false
     revision++
     settle()
     allowed = null
@@ -186,13 +198,48 @@ function guard(
       if (video.ended) show('end', () => start(video))
       else void start(video, true)
     })
+    return true
   }
   viewingWarningHandler = interruptViewing
 
+  function replacePlayer() {
+    if (!allowed || signal.aborted) return
+    const old = allowed
+    allowed = null
+    settle()
+    hold(old)
+    if (!old.isConnected) original.delete(old)
+    loopGuard.disconnect()
+    warning.remove()
+    show('paused', () => {
+      const next = currentPlayer()
+      if (!next || next.error) return show('missing')
+      hold(next)
+      void start(next, true)
+    })
+  }
+  document.addEventListener(
+    'emptied',
+    (event) => {
+      if (event.target === allowed) replacePlayer()
+    },
+    { capture: true, signal }
+  )
+  document.addEventListener(
+    'loadedmetadata',
+    () => {
+      if (allowed && currentPlayer() !== allowed) replacePlayer()
+    },
+    { capture: true, signal }
+  )
   function playing() {
     if (!allowed || allowed.paused || !meter || signal.aborted) return
     if (document.hidden || allowed.seeking || allowed.readyState < 3) {
       settle()
+      return
+    }
+    if (!allowed.isConnected || currentPlayer() !== allowed) {
+      replacePlayer()
       return
     }
     settle()
@@ -214,7 +261,7 @@ function guard(
     ) {
       warned = true
       warning.textContent = 'Your limit is near. Only this Short can finish.'
-      document.body.append(warning)
+      ;(document.fullscreenElement ?? document.body).append(warning)
     }
     meter.start(performance.now())
     timer = window.setTimeout(playing, Math.min(1000, Math.max(1, Math.ceil(meter.nextDelay() * 1000))))
@@ -235,9 +282,7 @@ function guard(
         bucket: fromYouTube ? 'intentional' : 'direct',
         duration: video.duration,
         resume: resume && !!meter,
-        total: resume && meter ? meter.total : 0,
-        due: resume ? playDue : undefined,
-        base: resume ? playBase : 0
+        total: resume && meter ? meter.total : 0
       }).catch(() => undefined)
       if (
         before !== revision ||
@@ -267,8 +312,6 @@ function guard(
       } else {
         reconcile(meter, meter.total, claim.remaining)
       }
-      playDue = claim.due
-      playBase = claim.base ?? 0
       token = playToken
       selected.source = fromYouTube ? 'intentional' : 'direct'
       selected.search = search
@@ -414,6 +457,7 @@ function guard(
     .then((value: Settings) => {
       if (signal.aborted) return
       settings = value
+      if (!advanced) selected.searchUrl = value.searchUrl
       search =
         searchSource ||
         value.search ||

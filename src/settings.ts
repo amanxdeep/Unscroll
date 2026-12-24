@@ -41,7 +41,7 @@ function settingsPage() {
     const buttons = Array.from(form.querySelectorAll('button'))
     for (const b of buttons) b.disabled = true
     try {
-      await request(message)
+      if (!(await request(message))) throw Error('Update denied')
       await refresh()
       status.textContent = 'Limit settings saved.'
     } catch {
@@ -50,6 +50,12 @@ function settingsPage() {
       for (const b of buttons) b.disabled = false
     }
   }
+  browser.storage.local.onChanged.addListener((changes) => {
+    if (changes.limits || changes.pendingLimits)
+      void refresh().catch(() => {
+        status.textContent = 'Unable to refresh settings.'
+      })
+  })
   void refresh().catch(() => {
     status.textContent = 'Unable to load limit settings.'
   })

@@ -28,7 +28,7 @@ function createGate(
   let actionButton: HTMLButtonElement | undefined
   const dialog = document.createElement('dialog')
   dialog.id = 'unscroll-gate'
-  dialog.setAttribute('aria-label', 'Unscroll')
+  dialog.setAttribute('aria-labelledby', 'unscroll-heading')
   const reminders = [
     'The feed is endless. Your time isn’t.',
     'Make time for what you came here to do.',
@@ -41,6 +41,7 @@ function createGate(
   }
   function button(text: string, action: () => void) {
     const b = document.createElement('button')
+    b.type = 'button'
     b.textContent = text
     b.onclick = (event) => {
       if (event.isTrusted) action()
@@ -70,6 +71,8 @@ function createGate(
     screen = next
     actionButton = undefined
     const heading = document.createElement('h2')
+    heading.id = 'unscroll-heading'
+    heading.tabIndex = -1
     heading.textContent = gateLabels[next]
     dialog.replaceChildren(heading)
     if (next === 'exhausted') {
@@ -87,15 +90,24 @@ function createGate(
           : history.length > 1
             ? 'Back to the previous page'
             : 'Back'
-        dialog.append(button(label, back))
+        dialog.append(
+          button(label, () => {
+            if (selected.search && selected.searchUrl) location.assign(selected.searchUrl)
+            else back()
+          })
+        )
       }
       if (run) {
-        actionButton = button(next === 'end' ? 'Replay' : next === 'watch' ? 'Watch' : 'Play', run)
+        actionButton = button(
+          next === 'recordError' ? 'Retry' : next === 'end' ? 'Replay' : next === 'watch' ? 'Watch' : 'Play',
+          run
+        )
         dialog.append(actionButton)
       }
     }
     if (!dialog.isConnected) document.body.append(dialog)
     if (!dialog.open) dialog.showModal()
+    heading.focus()
     placeExit()
   }
   function closeViewingWarning() {
@@ -108,6 +120,7 @@ function createGate(
     screen = 'warning'
     dialog.setAttribute('data-view-warning', '')
     const headline = document.createElement('h2')
+    headline.id = 'unscroll-heading'
     headline.textContent = 'Take a moment'
     const explanation = document.createElement('p')
     const hypothetical = projection(message.count)

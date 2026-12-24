@@ -5,6 +5,7 @@ interface ClipSelection {
   url: string
   source?: 'direct' | 'intentional'
   search: boolean
+  searchUrl?: string
 }
 let selectedClip: ClipSelection | null = null
 let previous = location.href
@@ -128,9 +129,32 @@ document.addEventListener('yt-navigate-finish', watchControls)
 document.addEventListener('yt-page-data-updated', watchControls)
 window.addEventListener('pageshow', watchControls)
 document.addEventListener('yt-navigate-finish', scan)
+document.addEventListener('yt-page-data-updated', scan)
+const evidenceObserver = new MutationObserver((records) => {
+  if (
+    records.some((record) =>
+      record.type === 'attributes'
+        ? record.target instanceof Element && record.target.matches('meta,link')
+        : [...record.addedNodes].some((node) => node instanceof Element && node.matches(selectors.evidence))
+    )
+  )
+    scan()
+})
+function watchEvidence() {
+  if (document.head)
+    evidenceObserver.observe(document.head, {
+      childList: true,
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['rel', 'property', 'href', 'content']
+    })
+}
+document.addEventListener('DOMContentLoaded', watchEvidence)
+window.addEventListener('pageshow', watchEvidence)
 window.addEventListener('popstate', scan)
 window.addEventListener('pagehide', () => {
   controls.disconnect()
+  evidenceObserver.disconnect()
   active?.abort()
   selectedClip = null
   currentId = null
@@ -146,6 +170,11 @@ function blockFeedNavigation(signal: AbortSignal) {
     window.addEventListener(
       name,
       (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('#unscroll-gate, input, textarea, [role="slider"], [contenteditable="true"]')
+        )
+          return
         event.preventDefault()
         event.stopImmediatePropagation()
       },
@@ -157,7 +186,8 @@ function blockFeedNavigation(signal: AbortSignal) {
     (event) => {
       if (
         event.target instanceof HTMLElement &&
-        (event.target.isContentEditable || event.target.matches('input, textarea'))
+        (event.target.isContentEditable ||
+          event.target.closest('input, textarea, [role="slider"], #unscroll-gate'))
       )
         return
       if (

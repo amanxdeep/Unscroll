@@ -1,6 +1,7 @@
 const { copyFileSync } = require('node:fs')
 for (const name of [
   'manifest.json',
+  'icon.svg',
   'gate.css',
   'popup.html',
   'popup.css',

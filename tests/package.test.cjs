@@ -6,6 +6,8 @@ const dist = 'dist'
 const manifest = JSON.parse(fs.readFileSync(path.join(dist, 'manifest.json'), 'utf8'))
 test('E01/P03 package contains extension entry points and only scoped permissions', () => {
   const refs = [
+    ...Object.values(manifest.icons),
+    manifest.action.default_icon,
     ...manifest.background.scripts,
     ...manifest.content_scripts.flatMap((s) => [...s.js, ...s.css]),
     manifest.action.default_popup,
@@ -26,7 +28,7 @@ test('E01/P03 package contains extension entry points and only scoped permission
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, ['none'])
   const packaged = new Set([...refs, 'manifest.json'])
   for (const name of fs.readdirSync(dist)) {
-    assert.match(name, /^[a-z-]+\.(?:js|json|html|css)$/)
+    assert.match(name, /^[a-z-]+\.(?:js|json|html|css|svg)$/)
     if (name.endsWith('.html')) {
       const html = fs.readFileSync(path.join(dist, name), 'utf8')
       for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
@@ -42,6 +44,8 @@ test('E01/P03 package contains extension entry points and only scoped permission
     [...packaged].sort(),
     'Every packaged file must be referenced'
   )
+  const bytes = [...packaged].reduce((sum, name) => sum + fs.statSync(path.join(dist, name)).size, 0)
+  assert.ok(bytes < 100000, 'Unpacked runtime exceeds the 100 KB target: ' + bytes)
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
   assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0)
 })
