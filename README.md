@@ -8,7 +8,7 @@ Firefox Desktop extension that blocks continuous YouTube Shorts browsing while p
 
 The development build starts in Strict Mode. Use the toolbar popup to enter Intentional Mode and press Play for an internal Short. Direct links require Watch and use a separate daily allowance. Settings manage limits and local history. Firefox private access is optional. When enabled, private playback uses the shared allowances and warning count but stays out of history.
 
-Use a disposable Firefox profile. The review build is unsigned. A temporary installation cannot verify persistence across browser restarts or extension re-enabling. See the [current progress log](progress/README.md) for release checks.
+Use a disposable Firefox profile. The review build is unsigned. Firefox removes temporary extensions on restart. Signed restart and upgrade checks remain open. See the [current progress log](progress/README.md) for release checks.
 
 ## Build and test
 
@@ -22,6 +22,7 @@ Use Node 24, npm and Firefox Desktop. Start with `npm ci --ignore-scripts`. Sele
 | `npm test` | Build and run unit and package checks. |
 | `npm run coverage` | Run the same suite with V8 coverage for compiled scripts loaded in Node. |
 | `npm run test:firefox` | Run the headless Firefox suite against loopback fixtures. |
+| `node tests/idle.cjs` | After building, verify Strict Mode returns after five real minutes away. |
 | `npm run test:live` | Open public YouTube pages in a disposable profile and test live navigation and playback. Review any inconclusive results. |
 
 CI runs lint, formatting, coverage and the Firefox fixture suite on pull requests and pushes to main. The live test runs separately. Browser interactions are outside the Node coverage report.

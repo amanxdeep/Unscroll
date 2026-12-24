@@ -62,3 +62,9 @@ The clean Windows build passed lint, formatting and 67 unit tests. Node covered 
 Linux Firefox reported OnMediaSinkAudioError on the replacement element. The [workflow](https://github.com/amanxdeep/Unscroll/actions/runs/51529220220) passed with a virtual audio output and the same playback assertions.
 
 A delayed checkpoint stops further play when received. A stalled browser can still overshoot, and persistent storage failure during unload can lose the last receipt. The icon is provisional. Signed lifecycle testing, minimum Firefox compatibility, screen reader and toolbar checks, performance measurements and final product decisions remain open.
+
+### 2026-12-24 · Desktop candidate 404051e
+
+The clean build passed 67 unit tests, lint and formatting. [Linux CI](https://github.com/amanxdeep/Unscroll/actions/runs/51573031973) passed all five Firefox scripts. On Windows, Firefox 140.0 could not read the driver-uploaded content scripts. Passing the disposable fixture directory directly to geckodriver fixed the load failure. All five scripts passed on 140.0, including a separate rerun for keyboard tab order and focus. Firefox 162.0.2 encountered an ad on the regular watch control in the first live run. The full rerun passed all 13 checks.
+
+In one 45-second idle sample per condition on Firefox 162.0.2, browser process counters showed about 23 ms without Unscroll and 91 ms with it in the shared extensions process (0.05% and 0.20% of one core). The regular watch fixture hid its Shorts shelf only with Unscroll enabled. The HTTP observer counted zero requests attributed to the extension during the probe. Whole-browser CPU was noisy, so these figures do not isolate content-script cost or establish performance at high tab counts. See the [toolbar](M7-accessibility.md), [lifecycle](M3-modes.md) and [package](M9-release.md) results before distribution.

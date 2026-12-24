@@ -38,3 +38,5 @@ The popup ran in an extension tab with a real 15-second wait. Tests checked the 
 2026-12-24 · The clean Firefox profile rejected permanent installation of the unsigned [review build](M9-release.md) with ERROR_SIGNEDSTATE_REQUIRED. Keep M3 in review pending persistent checks on a signed build.
 
 2026-12-24 · The [Goose review follow-up](M8-beta.md#2026-12-24--goose-review) covers missed Strict notifications, exhaustion after release and settings changes, and warning failures. Restart and re-enable still need a signed build.
+
+2026-12-24 · The [five-minute test](../tests/idle.cjs) waited 305 seconds away from the fixture and found Strict Mode restored with unchanged local storage. In a separate instrumented temporary installation on Firefox 162.0.2, disabling and enabling through Firefox AddonManager cleared session access. Local state retained 47 direct seconds, three views, the warning threshold and a pending increase. A signed installation is still needed to repeat the lifecycle checks across a full restart and upgrade.
