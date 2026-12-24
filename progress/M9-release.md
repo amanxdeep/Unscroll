@@ -35,3 +35,5 @@ Record the released version, public links and installation verification.
 2026-12-24 · The clock precision fix in 82d1a1f supersedes the previous package. The review archive is 29,394 bytes compressed and 85,421 bytes unpacked. SHA-256 is 5078fb8d2db827404a3933908173393c3fe05c97ab98c49f7ad7ae7b3cec87db. It remains unsigned.
 
 2026-12-24 · Unsigned candidate from 404051e, version 0.1.0. The 26 files measure 94,495 bytes unpacked and 31,669 bytes packed. SHA-256 is 7cb0d39723dfd066f2b2098fd0eaeb1db7d84ec66a897c278b7428fad9017f10. The packaged XPI installed temporarily on Windows Firefox 140.0 and 162.0.2. Mozilla addons-linter reported zero errors and one Android warning for data_collection_permissions before Android Firefox 142. This build targets Firefox Desktop. No signing credentials or signed test artifact were available. No submission or publication took place.
+
+2026-12-24 · Unsigned Firefox Desktop candidate db9a8ea, version 0.1.0. The clean archive contains 26 files, 96,201 bytes unpacked and 31,001 bytes packed. SHA-256 is 43320ed07f9660476cc23932a8f548414cf02bbe25349067d34ec0e605b4b331. No signed package or store submission.

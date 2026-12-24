@@ -68,3 +68,17 @@ A delayed checkpoint stops further play when received. A stalled browser can sti
 The clean build passed 67 unit tests, lint and formatting. [Linux CI](https://github.com/amanxdeep/Unscroll/actions/runs/51573031973) passed all five Firefox scripts. On Windows, Firefox 140.0 could not read the driver-uploaded content scripts. Passing the disposable fixture directory directly to geckodriver fixed the load failure. All five scripts passed on 140.0, including a separate rerun for keyboard tab order and focus. Firefox 162.0.2 encountered an ad on the regular watch control in the first live run. The full rerun passed all 13 checks.
 
 In one 45-second idle sample per condition on Firefox 162.0.2, browser process counters showed about 23 ms without Unscroll and 91 ms with it in the shared extensions process (0.05% and 0.20% of one core). The regular watch fixture hid its Shorts shelf only with Unscroll enabled. The HTTP observer counted zero requests attributed to the extension during the probe. Whole-browser CPU was noisy, so these figures do not isolate content-script cost or establish performance at high tab counts. See the [toolbar](M7-accessibility.md), [lifecycle](M3-modes.md) and [package](M9-release.md) results before distribution.
+
+### Settings and Shorts QA
+
+2026-12-24 · Reviewed the Goose patch against 029a963. The preview alone reproduced lost watch protection after a metadata change, oversized balances, exposed mobile and bare-host cards, cross-tab cancellation and a discarded unsaved draft. The integrated tests cover all eight findings.
+
+- UQ-01 retains positive proof for the same watch ID and releases the guard after navigation to a regular lesson.
+- UQ-02 rejects excess stored seconds before applying a matured increase.
+- UQ-03/04/08 cover alternate hosts, late and replacement filter bars and entire Shorts shelves. Mixed shelves preserve regular links. Intentional reveal remains search-only.
+- UQ-05/06 invalidate removed history in other tabs and scope confirmation waits to the requesting tab. The two-tab Firefox check includes the older-days control.
+- UQ-07 preserves unsaved selections during unrelated saves and external changes.
+
+The clean build passed lint, formatting and 69 tests. Coverage of scripts loaded by Node was 96.25% of lines, 86.84% of branches and 84.40% of functions. The live run passed all 13 cases. Scrolling search results left zero visible Shorts headings and four regular links. Firefox reported a Replay navigation 3 ms before the receipt timestamp. The guard now accepts up to 5 ms of skew and rejects 6 ms. Tab, video, navigation type and expiry checks remain in force.
+
+The [Linux workflow](https://github.com/amanxdeep/Unscroll/actions/runs/51586833240) logged 31 Firefox passes, including Settings activation and immediate popup exit. Windows Firefox 162.0.2 passed the full five-minute idle check. The limits fixture initially timed out waiting for a private window and passed separately with the original timeout. The Windows blocking and mode suites passed on the clean build. Firefox 140.0 and 162.0.2 both installed the packaged XPI temporarily. Signed lifecycle checks, a screen reader walkthrough and long-session performance remain open.
