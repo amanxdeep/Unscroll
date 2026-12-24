@@ -2,7 +2,7 @@
 
 [Agent guide](../AGENTS.md) · Read the current log only unless the task requires another file.
 
-**In review** — [M3 Strict and Intentional modes](M3-modes.md#verification). Next, verify restart and re-enable with a persistent Firefox installation. Dot branch M4–M6 changes are in review; M7–M9 are in progress. See [overnight handoff](../docs/OVERNIGHT-REPORT.md).
+**In review** — [M3 Strict and Intentional modes](M3-modes.md#verification). Next, verify restart and re-enable with a persistent Firefox installation. M4–M6 are integrated for review. M7–M9 are in progress. See [Firefox integration results](M8-beta.md#integration-review) and the [original handoff](../docs/OVERNIGHT-REPORT.md).
 
 #reference · The [PRD](../PRD.md) and [SRS](../Unscroll-SRS/README.md) define the requirements. These logs track execution. The individual plans expand the grouped PRD milestones and can change as evidence comes in.
 
