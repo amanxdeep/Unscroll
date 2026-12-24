@@ -9,6 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Firefox%20Desktop-140%2B-FF7139?style=flat-square&amp;logo=firefoxbrowser&amp;logoColor=white" alt="Firefox Desktop 140 or later">
   <img src="https://img.shields.io/badge/Build-Development%20preview-475569?style=flat-square" alt="Development preview">
+  <a href="https://github.com/amanxdeep/Unscroll/actions/workflows/verify.yml?query=branch%3Amain"><img src="https://github.com/amanxdeep/Unscroll/actions/workflows/verify.yml/badge.svg?branch=main" alt="Firefox verification on main"></a>
 </p>
 
 <p align="center">
@@ -17,9 +18,15 @@
   <a href="https://github.com/amanxdeep/Unscroll/issues">Give feedback</a>
 </p>
 
-You open YouTube to watch the next lesson. A Short catches your eye while you’re looking for it. A few swipes later, the lesson is still waiting.
+You open YouTube to learn something, solve a problem, or take a quick break. One Short becomes another. The video you came for is still waiting.
 
 Unscroll is a Firefox extension that hides Shorts from everyday browsing while keeping regular videos and playlists available. When someone sends you a Short, you can still choose to watch it. Unscroll asks before playback, then keeps the feed from advancing to the next clip.
+
+**Strict and Intentional modes** · **Separate daily limits** · **One clip at a time** · **24-hour wait for limit increases** · **Local-only history**
+
+<p align="center">
+  <img src="docs/assets/watch-confirmation.png" width="680" alt="Unscroll asks “Watch this one Short?” over a paused YouTube Short in Firefox, with Go Back and Watch buttons.">
+</p>
 
 ## Try Unscroll
 
@@ -58,12 +65,6 @@ flowchart TD
     C --> D["Replay if eligible or leave"]
 ```
 
-<!--
-Capture two genuine Firefox screenshots for a future update:
-1. Strict Mode on YouTube Home or search, with regular results visible and the Unscroll toolbar popup open.
-2. A shared Short paused at the Watch confirmation, with the dialog legible at narrow widths.
--->
-
 ## Daily limits
 
 | Allowance | Default per day | Choices in Settings |
@@ -88,7 +89,7 @@ Intentional Mode also ends when the last YouTube tab closes or after five minute
 
 Unscroll keeps settings, usage and activity history in Firefox. It requires no account and uses no backend, external analytics or cloud sync.
 
-- **Activity history** summarizes Shorts watched in normal windows. Open it from **Settings** to see your viewing time and counts. Clearing history preserves your limits, pending increases and warning state.
+- **Activity history** summarizes Shorts watched in normal windows. Open it from **Settings** to see your viewing time and counts. Clearing history preserves time already used today, your limit settings, pending increases and warning state.
 - **Private-window protection** is optional. Enable **Run in Private Windows** for Unscroll in Firefox Add-ons. Private viewing is excluded from history. It still draws from the same allowances and can affect the shared warning count, so those changes can indirectly reveal that private viewing occurred.
 
 ## Development and verification
