@@ -1,9 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { runInNewContext } = require('node:vm')
-const { readFileSync } = require('node:fs')
-const Meter = runInNewContext(readFileSync('dist/meter.js', 'utf8') + '\n;PlaybackMeter')
-
+const { runtime } = require('./runtime.cjs')
+const Meter = require('node:vm').runInContext('PlaybackMeter', runtime({}, ['meter.js']))
 test('paused time and changes to video position do not change the grace cutoff', () => {
   const meter = new Meter(60)
   meter.start(1000)
@@ -32,4 +30,15 @@ test('one qualifying view per play, including a replay, across pauses', () => {
   meter.replay()
   meter.start(8300)
   assert.equal(meter.stop(11300).qualifies, true)
+})
+
+test('mature increases and decreases reconcile without refunding newer playback', () => {
+  const meter = new Meter(60)
+  meter.start(0)
+  meter.stop(2000)
+  meter.reconcile(1, 119)
+  assert.equal(meter.remaining, 118)
+  meter.reconcile(2, 12)
+  meter.reconcile(1, 119)
+  assert.equal(meter.remaining, 12)
 })

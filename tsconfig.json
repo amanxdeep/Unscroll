@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "none", "strict": true, "noEmitOnError": true,
+    "target": "ES2022", "module": "none", "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noEmitOnError": true,
     "outDir": "dist", "types": ["firefox-webext-browser"], "skipLibCheck": true
   },
   "include": ["src/*.ts"]

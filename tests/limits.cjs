@@ -32,18 +32,26 @@ const server = http.createServer((request, response) => {
   response.end(`<!doctype html><meta charset="utf-8"><title>${route ? 'Fixture Short' : 'Fixture page'}</title>
     ${route ? `<video autoplay controls ${live ? '' : `src="/media?seconds=${seconds}"`}></video>` : ''}
     <a href="/shorts/${url.searchParams.has('private') ? 'private-intentional' : 'normal-intentional'}?seconds=${seconds}">Open Short</a>
-    ${route ? `<script>
+    ${
+      route
+        ? `<script>
       const video = document.querySelector('video')
       window.starts = 0
       video.onplaying = () => window.starts++
-      ${live ? `const canvas = document.createElement('canvas')
+      ${
+        live
+          ? `const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         video.srcObject = canvas.captureStream(12)
         setInterval(() => {
           ctx.fillStyle = ctx.fillStyle === '#000000' ? 'white' : 'black'
           ctx.fillRect(0, 0, 20, 20)
-        }, 80)` : ''}
-      </script>` : ''}`)
+        }, 80)`
+          : ''
+      }
+      </script>`
+        : ''
+    }`)
 })
 
 async function run() {
@@ -63,21 +71,30 @@ async function run() {
     })
 
     await profile(0, async ({ driver, page, install, lab }) => {
-      const js = script => driver.executeScript(`return ${script}`)
-      const visit = route => driver.get(origin + route)
-      const click = label => driver.findElement(By.xpath(`//button[text()="${label}"]`)).click()
+      const js = (script) => driver.executeScript(`return ${script}`)
+      const visit = (route) => driver.get(origin + route)
+      const click = (label) => driver.findElement(By.xpath(`//button[text()="${label}"]`)).click()
       const heading = () => js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
-      const prompt = title => driver.wait(async () => (await heading()) === title, 12000, `Expected ${title}`)
+      const prompt = (title) =>
+        driver.wait(async () => (await heading()) === title, 12000, `Expected ${title}`)
       const paused = () => js('document.querySelector("video").paused')
-      const noPlayback = () => js('window.starts === 0 && document.querySelector("video").paused && document.querySelector("video").muted')
-      const start = async label => {
+      const noPlayback = () =>
+        js(
+          'window.starts === 0 && document.querySelector("video").paused && document.querySelector("video").muted'
+        )
+      const start = async (label) => {
         await click(label)
         await driver.wait(async () => !(await paused()), 5000, 'Playback did not begin')
       }
       const pause = () => js('document.querySelector("video").pause()')
-      const played = seconds => driver.wait(() => js(`document.querySelector("video").currentTime >= ${seconds}`), 7000, 'Playback did not advance')
+      const played = (seconds) =>
+        driver.wait(
+          () => js(`document.querySelector("video").currentTime >= ${seconds}`),
+          7000,
+          'Playback did not advance'
+        )
       const link = () => driver.findElement(By.linkText('Open Short')).click()
-      const switchTo = handle => driver.switchTo().window(handle)
+      const switchTo = (handle) => driver.switchTo().window(handle)
       const status = async () => {
         await switchTo(page)
         return (await lab()).local
@@ -110,7 +127,12 @@ async function run() {
       console.log('PASS duration checked before consent at 90 and 91 seconds')
 
       await lab({ open: origin + '/shorts/private-direct' })
-      const privateWindow = await driver.wait(async () => (await driver.getAllWindowHandles()).find(handle => handle !== page && handle !== normal), 6000, 'Private window did not open')
+      const privateWindow = await driver.wait(
+        async () =>
+          (await driver.getAllWindowHandles()).find((handle) => handle !== page && handle !== normal),
+        6000,
+        'Private window did not open'
+      )
       const normalDirect = await charge(normal, '/shorts/normal-direct', watch, 'Watch')
       assert.ok(normalDirect.direct < 59 && normalDirect.direct > 50)
       assert.equal(normalDirect.intentional, 60)
@@ -125,7 +147,10 @@ async function run() {
       assert.equal(normalIntentional.views, 1)
       const privateIntentional = await charge(privateWindow, '/start?private', play, 'Play')
       assert.equal(privateIntentional.direct, privateDirect.direct)
-      assert.ok(privateIntentional.intentional < normalIntentional.intentional - 1 && privateIntentional.intentional > 45)
+      assert.ok(
+        privateIntentional.intentional < normalIntentional.intentional - 1 &&
+          privateIntentional.intentional > 45
+      )
       assert.equal(privateIntentional.views, 2)
 
       await lab({ settings: { direct: 1, intentional: 1 } })
@@ -142,7 +167,11 @@ async function run() {
       assert.equal(await paused(), true)
       if ((await heading()) === 'Playback paused') await start('Play')
       else await js('document.querySelector("video").play()')
-      await driver.wait(async () => (await heading()) === exhausted, 35000, 'Unknown-duration Short exceeded the grace cap')
+      await driver.wait(
+        async () => (await heading()) === exhausted,
+        35000,
+        'Unknown-duration Short exceeded the grace cap'
+      )
       assert.equal(await paused(), true)
       const playedSeconds = await js('document.querySelector("video").currentTime')
       assert.ok(playedSeconds >= 30 && playedSeconds < 32, `Stopped at ${playedSeconds}s`)
@@ -156,12 +185,12 @@ async function run() {
       await prompt(exhausted)
       assert.equal(await noPlayback(), true)
       await switchTo(page)
-      await lab({settings:{direct:300}})
+      await lab({ settings: { direct: 300 } })
       await switchTo(normal)
       await prompt(watch)
       assert.equal(await paused(), true)
       await switchTo(page)
-      await lab({settings:{direct:0}})
+      await lab({ settings: { direct: 0 } })
       await switchTo(privateWindow)
       await prompt(exhausted)
       console.log('PASS restored allowance requires fresh consent on the stopped clip')
@@ -182,18 +211,43 @@ async function run() {
       assert.equal(state.local.intentional, 0)
       assert.equal(state.local.views, 3)
       assert.equal(state.session.active, false)
-      const history=Object.fromEntries(Object.entries(state.local).filter(([key])=>key.startsWith('history:')))
+      const history = Object.fromEntries(
+        Object.entries(state.local).filter(([key]) => key.startsWith('history:'))
+      )
       assert.ok(Object.keys(history).length, 'Normal-window viewing creates history')
-      assert.doesNotMatch(JSON.stringify(history), /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//)
-      assert.doesNotMatch(JSON.stringify(state.session), /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//)
-      console.log('PASS both limits and Intentional views are shared; private activity leaves no stored identifiers or history')
+      assert.doesNotMatch(
+        JSON.stringify(history),
+        /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//
+      )
+      assert.doesNotMatch(
+        JSON.stringify(state.session),
+        /private-(direct|intentional|exhausted)|Fixture Short|\/shorts\//
+      )
+      console.log(
+        'PASS both limits and Intentional views are shared; private activity leaves no stored identifiers or history'
+      )
+      await lab({ settings: { direct: 2 } })
+      await switchTo(normal)
+      await visit('/shorts/refill?seconds=15')
+      await prompt(watch)
+      await start('Watch')
+      await played(0.5)
+      await switchTo(page)
+      await lab({ settings: { matureDirect: true } })
+      await switchTo(normal)
+      await prompt('Playback paused')
+      await start('Play')
+      await played(3)
+      assert.equal(await js('document.querySelector("#unscroll-warning")===null'), true)
+      assert.ok((await status()).direct > 50)
+      console.log('PASS a matured increase reaches the resumed player')
     })
   } finally {
     server.close()
   }
 }
 
-run().catch(error => {
+run().catch((error) => {
   console.error(error)
   process.exitCode = 1
 })

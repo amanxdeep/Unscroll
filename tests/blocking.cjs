@@ -8,18 +8,25 @@ const profile = require('./profile.cjs')
 
 async function swipe(driver) {
   const finger = new Pointer('touchscreen', Pointer.Type.TOUCH)
-  await driver.actions().insert(finger,
-    finger.move({x:150,y:330,duration:0}), finger.press(),
-    finger.move({x:150,y:80,duration:350}), finger.release()).perform()
+  await driver
+    .actions()
+    .insert(
+      finger,
+      finger.move({ x: 150, y: 330, duration: 0 }),
+      finger.press(),
+      finger.move({ x: 150, y: 80, duration: 350 }),
+      finger.release()
+    )
+    .perform()
 }
 
 let slowReplay = false
 const server = http.createServer(async (req, res) => {
   if (slowReplay && req.url === '/shorts/first') {
     slowReplay = false
-    await new Promise(resolve => setTimeout(resolve, 5500))
+    await new Promise((resolve) => setTimeout(resolve, 5500))
   }
-  res.setHeader('Content-Type','text/html; charset=utf-8')
+  res.setHeader('Content-Type', 'text/html; charset=utf-8')
   res.end(`<!doctype html><body>
     <ytd-guide-entry-renderer id="nav"><a href="/shorts">Shorts</a></ytd-guide-entry-renderer>
     <ytd-mini-guide-entry-renderer id="mini"><a title="Shorts">Shorts</a></ytd-mini-guide-entry-renderer>
@@ -53,81 +60,122 @@ async function main() {
   const origin = 'http://127.0.0.1:' + server.address().port
   try {
     await profile(0, async ({ driver, install, lab }) => {
-      await install(origin,false)
-      const visit = route => driver.get(origin+route)
-      const js = script => driver.executeScript('return '+script)
-      const visible = id => js(`!!document.getElementById('${id}')?.getClientRects().length`)
-      const change = route => driver.executeScript(`
+      await install(origin, false)
+      const visit = (route) => driver.get(origin + route)
+      const js = (script) => driver.executeScript('return ' + script)
+      const visible = (id) => js(`!!document.getElementById('${id}')?.getClientRects().length`)
+      const change = (route) =>
+        driver.executeScript(
+          `
         history.pushState({}, '', arguments[0])
         document.dispatchEvent(new Event('yt-navigate-finish'))
-      `,route)
+      `,
+          route
+        )
       const title = () => js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
       const video = 'document.querySelector("video")'
-      for (const route of ['/', '/feed/subscriptions', '/@course', '/watch?v=lecture','/results?search_query=x']) {
+      for (const route of [
+        '/',
+        '/feed/subscriptions',
+        '/@course',
+        '/watch?v=lecture',
+        '/results?search_query=x'
+      ]) {
         await visit(route)
-        for (const id of ['card','nav','mini','tab','chip','suggestion','shelf','result','unscroll-reveal']) assert.equal(await visible(id),false, route+' '+id)
-        assert.ok(await visible('other') && await visible('videos'))
-        assert.ok(await visible('lesson') && await visible('comment'))
+        for (const id of [
+          'card',
+          'nav',
+          'mini',
+          'tab',
+          'chip',
+          'suggestion',
+          'shelf',
+          'result',
+          'unscroll-reveal'
+        ])
+          assert.equal(await visible(id), false, route + ' ' + id)
+        assert.ok((await visible('other')) && (await visible('videos')))
+        assert.ok((await visible('lesson')) && (await visible('comment')))
       }
       console.log('PASS M2 Strict mode hides Shorts shelves, cards, search results and navigation')
       await swipe(driver)
       assert.ok(await js('window.swipes > 0'), 'positive touch control')
       await visit('/lab')
-      await lab({settings:{intentional:60, autoplay:true}})
+      await lab({ settings: { intentional: 60, autoplay: true } })
       await visit('/results?search_query=one')
-      await driver.wait(()=>visible('unscroll-reveal'),5000)
-      assert.equal(await visible('result'),false)
+      await driver.wait(() => visible('unscroll-reveal'), 5000)
+      assert.equal(await visible('result'), false)
       await driver.findElement(By.id('unscroll-reveal')).click()
-      assert.ok(await visible('shelf') && await visible('result'))
-      assert.equal(await visible('nav'),false)
-      assert.equal(await visible('card'),false)
+      assert.ok((await visible('shelf')) && (await visible('result')))
+      assert.equal(await visible('nav'), false)
+      assert.equal(await visible('card'), false)
       await change('/results?search_query=two')
-      assert.equal(await visible('result'),false)
-      await driver.executeScript("document.querySelector('ytd-search').insertAdjacentHTML('beforeend','<ytd-video-renderer id=late><a href=/shorts/later>Later</a></ytd-video-renderer>')")
-      assert.equal(await visible('late'),false)
+      assert.equal(await visible('result'), false)
+      await driver.executeScript(
+        "document.querySelector('ytd-search').insertAdjacentHTML('beforeend','<ytd-video-renderer id=late><a href=/shorts/later>Later</a></ytd-video-renderer>')"
+      )
+      assert.equal(await visible('late'), false)
       await driver.executeScript("document.getElementById('other').textContent='Shorts'")
-      await driver.wait(async()=>!(await visible('other')),3000,'Reused filter still visible')
+      await driver.wait(async () => !(await visible('other')), 3000, 'Reused filter still visible')
       await driver.executeScript("document.getElementById('other').textContent='Videos'")
-      await driver.wait(()=>visible('other'),3000,'Reused non-Shorts filter hidden')
+      await driver.wait(() => visible('other'), 3000, 'Reused non-Shorts filter hidden')
       console.log('PASS M2 Intentional reveal is search-only and resets for new queries and late results')
       await change('/shorts/first')
-      await driver.wait(async()=>await title()==='Play this Short?',10000)
-      assert.ok(await js(video+'.paused'))
+      await driver.wait(async () => (await title()) === 'Play this Short?', 10000)
+      assert.ok(await js(video + '.paused'))
       await driver.findElement(By.xpath('//button[text()="Play"]')).click()
-      await driver.wait(()=>js('!'+video+'.paused'),5000)
-      assert.equal(await visible('navigation-button-down'),false)
-      await driver.executeScript(video+'.loop=true')
-      await driver.wait(()=>js('!'+video+'.loop'),3000,'Site re-enabled looping')
+      await driver.wait(() => js('!' + video + '.paused'), 5000)
+      assert.equal(await visible('navigation-button-down'), false)
+      await driver.executeScript(video + '.loop=true')
+      await driver.wait(() => js('!' + video + '.loop'), 3000, 'Site re-enabled looping')
       await swipe(driver)
-      assert.equal(await js('window.swipes'),0,'Swipe reached the feed')
+      assert.equal(await js('window.swipes'), 0, 'Swipe reached the feed')
       console.log('PASS WebDriver touch blocked on Short and allowed on regular page')
       await change('/shorts/second')
-      await driver.wait(async()=>await title()==='End of Short',5000,'Feed advanced')
-      assert.ok(await js(video+'.paused'))
+      await driver.wait(async () => (await title()) === 'End of Short', 5000, 'Feed advanced')
+      assert.ok(await js(video + '.paused'))
       const replay = async () => {
         await driver.findElement(By.xpath('//button[text()="Replay"]')).click()
-        await driver.wait(() => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),15000,'Replay failed to start original clip')
+        await driver.wait(
+          () => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),
+          15000,
+          'Replay failed to start original clip'
+        )
       }
       await replay()
       await change('/watch?v=lecture')
-      await driver.executeScript(video+'.play()')
-      await driver.wait(()=>js('!'+video+'.paused && !document.querySelector("#unscroll-gate")'),5000)
-      assert.equal(await js('window.dispatchEvent(new WheelEvent("wheel",{cancelable:true}))'),true)
+      await driver.executeScript(video + '.play()')
+      await driver.wait(() => js('!' + video + '.paused && !document.querySelector("#unscroll-gate")'), 5000)
+      assert.equal(await js('window.dispatchEvent(new WheelEvent("wheel",{cancelable:true}))'), true)
       await visit('/shorts/first')
-      await driver.wait(async()=>await title()==='Watch this one Short?',10000)
-      await driver.executeScript("Array.from(document.querySelectorAll('#unscroll-gate button')).find(b=>b.textContent==='Watch').click()")
-      assert.equal(await js('document.querySelector("video").paused'),true,'Synthetic consent must not start playback')
+      await driver.wait(async () => (await title()) === 'Watch this one Short?', 10000)
+      await driver.executeScript(
+        "Array.from(document.querySelectorAll('#unscroll-gate button')).find(b=>b.textContent==='Watch').click()"
+      )
+      assert.equal(
+        await js('document.querySelector("video").paused'),
+        true,
+        'Synthetic consent must not start playback'
+      )
       await driver.findElement(By.xpath('//button[text()="Watch"]')).click()
-      await driver.wait(()=>js('!'+video+'.paused'),5000)
+      await driver.wait(() => js('!' + video + '.paused'), 5000)
       await change('/shorts/second')
-      await driver.wait(async()=>await title()==='End of Short',5000)
-      await driver.executeScript(video+".dispatchEvent(new Event('durationchange'))")
-      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay','Return to Strict Mode'])
+      await driver.wait(async () => (await title()) === 'End of Short', 5000)
+      await driver.executeScript(video + ".dispatchEvent(new Event('durationchange'))")
+      assert.deepEqual(
+        await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),
+        ['Replay', 'Return to Strict Mode']
+      )
       slowReplay = true
       await replay()
-      assert.equal(slowReplay,false)
+      assert.equal(slowReplay, false)
       console.log('PASS M2 new Shorts blocked on in-page navigation, regular playback and scrolling restored')
     })
-  } finally { server.close() }
+  } finally {
+    server.close()
+  }
 }
-main().catch(error => {console.error(error);process.exitCode=1})
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

@@ -8,14 +8,29 @@ function resetDue(now: number, previous = 0) {
 }
 
 async function balances(): Promise<DailyBalances> {
-  const stored = await browser.storage.local.get(['due','intentional','direct','views','nextWarning',
-    'intentionalOverrun','directOverrun','limits','pendingLimits']) as Partial<DailyBalances>
+  const stored = (await browser.storage.local.get([
+    'due',
+    'intentional',
+    'direct',
+    'views',
+    'nextWarning',
+    'intentionalOverrun',
+    'directOverrun',
+    'limits',
+    'pendingLimits'
+  ])) as Partial<DailyBalances>
   const now = Date.now()
   const due = resetDue(now, stored.due)
   if (due !== stored.due || stored.intentional === undefined || stored.direct === undefined) {
-    const daily: DailyBalances = {due, intentional:stored.limits?.intentional ?? defaultLimits.intentional,
-      direct:stored.limits?.direct ?? defaultLimits.direct, views:0, nextWarning:2 + Math.floor(Math.random()*4),
-      intentionalOverrun:0, directOverrun:0}
+    const daily: DailyBalances = {
+      due,
+      intentional: stored.limits?.intentional ?? defaultLimits.intentional,
+      direct: stored.limits?.direct ?? defaultLimits.direct,
+      views: 0,
+      nextWarning: 2 + Math.floor(Math.random() * 4),
+      intentionalOverrun: 0,
+      directOverrun: 0
+    }
     if (stored.limits) daily.limits = stored.limits
     if (stored.pendingLimits) daily.pendingLimits = stored.pendingLimits
     const state = applyDueLimits(daily, now)
@@ -24,29 +39,35 @@ async function balances(): Promise<DailyBalances> {
     return state
   }
   // Earlier profiles may have a balance without an overrun counter.
-  const state = {intentionalOverrun:0, directOverrun:0, ...stored} as DailyBalances
+  const state = { intentionalOverrun: 0, directOverrun: 0, ...stored } as DailyBalances
   const next = applyDueLimits(state, now)
-  if (next !== state) {await browser.storage.local.set(next);scheduleAccountingWake(next)}
+  if (next !== state) {
+    await browser.storage.local.set(next)
+    scheduleAccountingWake(next)
+  }
   return next
 }
 
 const accountingAlarm = 'accounting-due'
-function scheduleAccountingWake(state:DailyBalances) {
-  browser.alarms.create(accountingAlarm,{when:Math.max(Date.now()+1,nextAccountingDue(state))})
+function scheduleAccountingWake(state: DailyBalances) {
+  browser.alarms.create(accountingAlarm, { when: Math.max(Date.now() + 1, nextAccountingDue(state)) })
 }
 
 const idleAlarm = 'restore-strict'
-const youtubeTabs = () => browser.tabs.query({url:browser.runtime.getManifest().host_permissions})
+const youtubeTabs = () => browser.tabs.query({ url: browser.runtime.getManifest().host_permissions })
 
 async function changeMode(enabled: boolean) {
   const tabs = await youtubeTabs()
-  const {intentional} = await balances()
+  const { intentional } = await balances()
   const active = enabled && intentional > 0 && tabs.length > 0
-  await browser.storage.session.set({active})
-  if (!active) {await clearViewingWarning();await dropIntentionalSuspensions()}
+  await browser.storage.session.set({ active })
+  if (!active) {
+    await clearViewingWarning()
+    await dropIntentionalSuspensions()
+  }
   await browser.alarms.clear(idleAlarm)
   for (const tab of tabs) {
-    if (tab.id !== undefined) void browser.tabs.sendMessage(tab.id, {type:'mode', active, intentional}).catch(() => {})
+    if (tab.id !== undefined) void notifyTab(tab.id, { type: 'mode', active, intentional }).catch(() => {})
   }
   if (active) await checkFocus()
   return active
@@ -61,19 +82,24 @@ async function checkFocus() {
     return
   }
   const win = await browser.windows.getLastFocused()
-  if (win.focused && tabs.some(tab => tab.active && tab.windowId === win.id)) {
+  if (win.focused && tabs.some((tab) => tab.active && tab.windowId === win.id)) {
     if (alarm) await browser.alarms.clear(idleAlarm)
-  } else if (!alarm) browser.alarms.create(idleAlarm, {delayInMinutes:5})
+  } else if (!alarm) browser.alarms.create(idleAlarm, { delayInMinutes: 5 })
 }
 
-const checkTabs = () => { void serial(checkFocus) }
+const checkTabs = () => {
+  void serial(checkFocus)
+}
 browser.tabs.onActivated.addListener(checkTabs)
 browser.tabs.onRemoved.addListener(checkTabs)
 browser.tabs.onUpdated.addListener((_, change) => {
   if (change.status === 'complete') checkTabs()
 })
 browser.windows.onFocusChanged.addListener(checkTabs)
-browser.alarms.onAlarm.addListener(alarm => {
+browser.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === idleAlarm) void serial(() => changeMode(false))
-  if (alarm.name === accountingAlarm) void serial(async () => {scheduleAccountingWake(await balances())})
+  if (alarm.name === accountingAlarm)
+    void serial(async () => {
+      scheduleAccountingWake(await balances())
+    })
 })

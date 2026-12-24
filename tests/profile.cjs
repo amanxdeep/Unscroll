@@ -1,14 +1,15 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const {Builder} = require('selenium-webdriver')
+const { Builder } = require('selenium-webdriver')
 const firefox = require('selenium-webdriver/firefox')
 
 async function profile(autoplay, run) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unscroll-'))
   let driver
   try {
-    const options = new firefox.Options().addArguments('-headless')
+    const options = new firefox.Options()
+      .addArguments('-headless')
       .setPreference('dom.w3c_touch_events.enabled', 1)
       .setPreference('media.autoplay.default', autoplay)
       .setPreference('media.autoplay.blocking_policy', 0)
@@ -16,33 +17,47 @@ async function profile(autoplay, run) {
     driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).build()
     console.log('Firefox', (await driver.getCapabilities()).get('browserVersion'), 'autoplay pref', autoplay)
     const page = await driver.getWindowHandle()
-    async function install(origin, allowPrivateBrowsing, popupTest, pageTest) {
-      fs.cpSync('dist', tmp, {recursive:true})
-      const file = path.join(tmp,'manifest.json')
+    const install = async (origin, allowPrivateBrowsing, popupTest, pageTest) => {
+      fs.cpSync('dist', tmp, { recursive: true })
+      const file = path.join(tmp, 'manifest.json')
       const manifest = JSON.parse(fs.readFileSync(file))
       manifest.host_permissions = manifest.content_scripts[0].matches = ['http://127.0.0.1/*']
       manifest.permissions.push('sessions')
       fs.writeFileSync(file, JSON.stringify(manifest))
       // Firefox disallows WebDriver executeScript on extension pages.
-      if (pageTest) for (const name of ['settings','history']) {
-        fs.appendFileSync(path.join(tmp,name+'.js'), '\n;(' + pageTest + ')().then(result => browser.storage.session.set({pageResult:result}), error => browser.storage.session.set({pageResult:String(error)}))')
-      }
-      if (popupTest) fs.appendFileSync(path.join(tmp,'popup.js'), '\n;(' + popupTest + ')()')
-      fs.appendFileSync(path.join(tmp,'policy.js'), `
+      if (pageTest)
+        for (const name of ['settings', 'history']) {
+          fs.appendFileSync(
+            path.join(tmp, name + '.js'),
+            '\n;(' +
+              pageTest +
+              ')().then(result => browser.storage.session.set({pageResult:result}), error => browser.storage.session.set({pageResult:String(error)}))'
+          )
+        }
+      if (popupTest) fs.appendFileSync(path.join(tmp, 'popup.js'), '\n;(' + popupTest + ')()')
+      fs.appendFileSync(
+        path.join(tmp, 'policy.js'),
+        `
         onYouTube = url => url.origin === ${JSON.stringify(origin)}
         if (typeof youtubeHome === 'function') youtubeHome = () => ${JSON.stringify(origin + '/')}
-      `)
+      `
+      )
       // Only this disposable loopback copy exposes the test controls.
-      fs.appendFileSync(path.join(tmp,'content.js'), `
+      fs.appendFileSync(
+        path.join(tmp, 'content.js'),
+        `
         if (location.pathname === '/lab') document.addEventListener('request', async () => {
           const el = document.body
           const answer = await browser.runtime.sendMessage({lab:JSON.parse(el.dataset.request)})
           el.dataset.result = JSON.stringify(answer)
         })
-      `)
-      fs.appendFileSync(path.join(tmp,'background.js'), `
+      `
+      )
+      fs.appendFileSync(
+        path.join(tmp, 'background.js'),
+        `
         browser.runtime.onMessage.addListener((msg,sender) => {
-          if (!msg.lab || sender.url !== ${JSON.stringify(origin+'/lab')}) return
+          if (!msg.lab || sender.url !== ${JSON.stringify(origin + '/lab')}) return
           return (async () => {
             const {settings,open,restore,openPage} = msg.lab
             if (['settings.html','history.html'].includes(openPage)) await browser.tabs.create({url:browser.runtime.getURL(openPage),active:false})
@@ -52,6 +67,9 @@ async function profile(autoplay, run) {
             if (settings) {
               await serial(balances)
               const {direct,intentional,nextWarning,views} = settings
+              if (settings.matureDirect) await browser.storage.local.set({
+                limits:{direct:60}, pendingLimits:{direct:{limit:120,at:Date.now()-1}}
+              })
               if (views !== undefined) await browser.storage.local.set({views})
               if (nextWarning !== undefined) await browser.storage.local.set({nextWarning})
               if (direct !== undefined) await browser.storage.local.set({direct})
@@ -67,19 +85,29 @@ async function profile(autoplay, run) {
               session:await browser.storage.session.get(null),local:await browser.storage.local.get(null)}
           })()
         })
-      `)
-      const extension = await driver.installWebExtension(tmp,{permanent:false,allowPrivateBrowsing})
-      await driver.get(origin+'/lab')
+      `
+      )
+      const extension = await driver.installWebExtension(tmp, { permanent: false, allowPrivateBrowsing })
+      await driver.get(origin + '/lab')
       return extension
     }
-    async function lab(message = {}) {
-      await driver.executeScript("delete document.body.dataset.result;document.body.dataset.request=arguments[0];document.dispatchEvent(new Event('request'))",JSON.stringify(message))
-      return JSON.parse(await driver.wait(()=>driver.executeScript('return document.body.dataset.result'),5000,'Lab failed'))
+    const lab = async (message = {}) => {
+      await driver.executeScript(
+        "delete document.body.dataset.result;document.body.dataset.request=arguments[0];document.dispatchEvent(new Event('request'))",
+        JSON.stringify(message)
+      )
+      return JSON.parse(
+        await driver.wait(
+          () => driver.executeScript('return document.body.dataset.result'),
+          5000,
+          'Lab failed'
+        )
+      )
     }
-    await run({driver,page,install,lab})
+    await run({ driver, page, install, lab })
   } finally {
     if (driver) await driver.quit()
-    fs.rmSync(tmp,{recursive:true,force:true})
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 }
 module.exports = profile

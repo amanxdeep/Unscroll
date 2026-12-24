@@ -1,14 +1,19 @@
 'use strict'
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {extension, morning, hour} = require('./background-fixture.cjs')
+const { extension } = require('./background-fixture.cjs')
 
-const youtube = (id, windowId = 1, active = false) => ({id, windowId, active, url: `https://www.youtube.com/shorts/clip${id}`})
-const other = (id, windowId = 1, active = false) => ({id, windowId, active, url: 'https://example.com/'})
+const youtube = (id, windowId = 1, active = false) => ({
+  id,
+  windowId,
+  active,
+  url: `https://www.youtube.com/shorts/clip${id}`
+})
+const other = (id, windowId = 1, active = false) => ({ id, windowId, active, url: 'https://example.com/' })
 const minute = 60000
 
 async function session(options = {}) {
-  const h = extension({tabs: [youtube(1, 1, true), other(2), youtube(3)], ...options})
+  const h = extension({ tabs: [youtube(1, 1, true), other(2), youtube(3)], ...options })
   assert.equal(await h.enable(), true)
   return h
 }
@@ -45,7 +50,7 @@ test('returning early cancels the timeout for tabs and windows', async () => {
 })
 
 test('repeated background events keep the original deadline', async () => {
-  const h = await session({tabs: [youtube(1, 1, true), other(2), other(4)]})
+  const h = await session({ tabs: [youtube(1, 1, true), other(2), other(4)] })
   const deadline = h.clock.now + 5 * minute
   await h.activate(2)
   h.advance(minute)
@@ -53,8 +58,8 @@ test('repeated background events keep the original deadline', async () => {
   h.win.focused = false
   await h.emit('windows.onFocusChanged', -1)
   h.advance(minute)
-  await h.emit('tabs.onUpdated', 4, {status: 'complete'}, h.tabs[2])
-  await h.emit('tabs.onRemoved', 99, {windowId: 1, isWindowClosing: false})
+  await h.emit('tabs.onUpdated', 4, { status: 'complete' }, h.tabs[2])
+  await h.emit('tabs.onRemoved', 99, { windowId: 1, isWindowClosing: false })
   assert.equal(h.alarm().scheduledTime, deadline)
 })
 
@@ -68,14 +73,14 @@ test('closing the last YouTube tab restores Strict Mode immediately', async () =
 })
 
 test('navigating the last YouTube tab away restores Strict Mode', async () => {
-  const h = await session({tabs: [youtube(1, 1, true)]})
+  const h = await session({ tabs: [youtube(1, 1, true)] })
   h.tabs[0].url = 'https://example.com/'
-  await h.emit('tabs.onUpdated', 1, {status: 'complete'}, h.tabs[0])
+  await h.emit('tabs.onUpdated', 1, { status: 'complete' }, h.tabs[0])
   assert.equal(h.session.active, false)
 })
 
 test('switching between YouTube tabs and windows is not inactivity', async () => {
-  const h = await session({tabs: [youtube(1, 1, true), youtube(3), youtube(5, 2, true)]})
+  const h = await session({ tabs: [youtube(1, 1, true), youtube(3), youtube(5, 2, true)] })
   await h.activate(3)
   h.win.id = 2
   await h.emit('windows.onFocusChanged', 2)
@@ -84,7 +89,7 @@ test('switching between YouTube tabs and windows is not inactivity', async () =>
 })
 
 test('entering from a non-YouTube window starts the timeout', async () => {
-  const h = await session({tabs: [youtube(1, 1, true), other(2, 2, true)], win: {id: 2, focused: true}})
+  const h = await session({ tabs: [youtube(1, 1, true), other(2, 2, true)], win: { id: 2, focused: true } })
   assert.equal(h.alarm().scheduledTime, h.clock.now + 5 * minute)
 })
 

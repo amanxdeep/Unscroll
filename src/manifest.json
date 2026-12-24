@@ -8,16 +8,11 @@
       "id": "unscroll-m1@unscroll.invalid",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": [
-          "none"
-        ]
+        "required": ["none"]
       }
     }
   },
-  "permissions": [
-    "storage",
-    "alarms"
-  ],
+  "permissions": ["storage", "alarms"],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://youtube.com/*",
@@ -26,6 +21,7 @@
   ],
   "background": {
     "scripts": [
+      "messages.js",
       "policy.js",
       "allowances.js",
       "history-data.js",
@@ -46,15 +42,16 @@
       ],
       "run_at": "document_start",
       "js": [
+        "messages.js",
         "policy.js",
         "selectors.js",
         "meter.js",
         "warnings.js",
+        "gate.js",
+        "player.js",
         "content.js"
       ],
-      "css": [
-        "gate.css"
-      ]
+      "css": ["gate.css"]
     }
   ],
   "options_ui": {

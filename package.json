@@ -6,9 +6,14 @@
     "build": "tsc && node build.cjs",
     "test": "npm run build && node --test tests/*.test.cjs",
     "test:firefox": "npm run build && node tests/blocking.cjs && node tests/firefox.cjs && node tests/limits.cjs && node tests/modes.cjs && node tests/browser-controls.cjs",
-    "test:live": "npm run build && node tests/live.cjs"
+    "test:live": "npm run build && node tests/live.cjs",
+    "lint": "biome lint --diagnostic-level=warn --error-on-warnings src tests build.cjs",
+    "format": "biome format --write src tests build.cjs",
+    "format:check": "biome format src tests build.cjs",
+    "coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-include=\"dist/*.js\" tests/*.test.cjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/firefox-webext-browser": "^143.0.1",
     "selenium-webdriver": "^4.51.0",
     "typescript": "5.9"

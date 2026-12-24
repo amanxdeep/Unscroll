@@ -1,21 +1,24 @@
 function popup() {
-  document.getElementById('settings')!.onclick = () => {void browser.runtime.openOptionsPage()}
-  const form = document.forms[0]
-  const mode = document.getElementById('mode')!
-  const begin = document.getElementById('begin')!
-  const exit = document.getElementById('exit')!
-  const notice = document.getElementById('notice')!
-  const phrase = document.querySelector<HTMLInputElement>('#phrase')!
-  const confirm = document.querySelector<HTMLButtonElement>('#confirm')!
+  requiredElement('#settings').onclick = () => {
+    void browser.runtime.openOptionsPage()
+  }
+  const form = requiredElement<HTMLFormElement>('form')
+  const entryPhrase = requiredElement('b', form).textContent
+  const mode = requiredElement('#mode')
+  const begin = requiredElement('#begin')
+  const exit = requiredElement('#exit')
+  const notice = requiredElement('#notice')
+  const phrase = requiredElement<HTMLInputElement>('#phrase')
+  const confirm = requiredElement<HTMLButtonElement>('#confirm')
   let timer: number | undefined
   let ready = Infinity
 
   async function refresh() {
-    const {active, available, allowed} = await browser.runtime.sendMessage('status')
+    const { active, available, allowed } = await request('status')
     clearInterval(timer)
     form.reset()
     form.hidden = true
-    document.getElementById('private')!.hidden = allowed
+    requiredElement('#private').hidden = allowed
     mode.textContent = active ? 'Intentional Mode' : 'Strict Mode'
     mode.classList.toggle('active', active)
     exit.hidden = !active
@@ -26,8 +29,9 @@ function popup() {
   function tick() {
     const seconds = Math.ceil((ready - Date.now()) / 1000)
     phrase.disabled = seconds > 0
-    confirm.disabled = phrase.disabled || phrase.value !== form.querySelector('b')!.textContent
-    confirm.textContent = seconds > 0 && Number.isFinite(seconds) ? 'Wait ' + seconds + 's' : 'Enter Intentional Mode'
+    confirm.disabled = phrase.disabled || phrase.value !== entryPhrase
+    confirm.textContent =
+      seconds > 0 && Number.isFinite(seconds) ? 'Wait ' + seconds + 's' : 'Enter Intentional Mode'
     if (!phrase.disabled) clearInterval(timer)
   }
   function resetWait() {
@@ -44,22 +48,26 @@ function popup() {
     begin.hidden = true
     form.hidden = false
     resetWait()
-    form.querySelector('input')!.focus()
+    requiredElement('input', form).focus()
   }
-  form.onchange = event => { if (event.target !== phrase) resetWait() }
+  form.onchange = (event) => {
+    if (event.target !== phrase) resetWait()
+  }
   phrase.oninput = tick
-  form.onsubmit = async event => {
+  form.onsubmit = async (event) => {
     event.preventDefault()
     if (confirm.disabled) return
     confirm.disabled = true
-    if (!await browser.runtime.sendMessage('enable')) {
+    if (!(await request('enable'))) {
       await refresh()
       if (!begin.hidden) notice.textContent = 'Open YouTube first.'
     }
   }
-  exit.onclick = () => browser.runtime.sendMessage('strict')
-  document.getElementById('cancel')!.onclick = refresh
-  browser.storage.session.onChanged.addListener(changes => { if (changes.active) void refresh() })
+  exit.onclick = () => request('strict')
+  requiredElement('#cancel').onclick = refresh
+  browser.storage.session.onChanged.addListener((changes) => {
+    if (changes.active) void refresh()
+  })
   void refresh()
 }
 popup()

@@ -26,15 +26,15 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   if (url.pathname === '/media') {
     const data = silence(url.searchParams.has('long') ? 91 : Number(url.searchParams.get('duration') ?? 90))
-    res.writeHead(200, {'Content-Type':'audio/wav','Content-Length':data.length})
+    res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': data.length })
     return res.end(data)
   }
   if (url.pathname === '/redirect') {
     const proof = url.searchParams.has('proof') ? '&proof' : ''
-    res.writeHead(302, {Location: '/watch?v=a&duration=8' + proof})
+    res.writeHead(302, { Location: '/watch?v=a&duration=8' + proof })
     return res.end()
   }
-  res.setHeader('Content-Type','text/html; charset=utf-8')
+  res.setHeader('Content-Type', 'text/html; charset=utf-8')
   const media = url.pathname.startsWith('/shorts') || url.pathname === '/watch'
   const link = '/shorts/a?duration=8'
   res.end(`<!doctype html><meta charset="utf-8">
@@ -71,33 +71,49 @@ const blocked = 'Intentional Mode required'
 const end = 'End of Short'
 
 async function run(origin, pref) {
-  await profile(pref, async ({driver, page, install, lab}) => {
+  await profile(pref, async ({ driver, page, install, lab }) => {
     await install(origin, false)
-    const visit = route => driver.get(origin + route)
-    const js = script => driver.executeScript('return ' + script)
+    const visit = (route) => driver.get(origin + route)
+    const js = (script) => driver.executeScript('return ' + script)
     const title = () => js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
     async function prompt(expected, starts = 0) {
-      await driver.wait(async () => (await title()) === expected, 8000, 'Expected ' + expected).catch(async err => {
-        console.error('Got',await title(),await driver.getCurrentUrl(),await js('document.referrer'))
-        throw err
-      })
+      await driver
+        .wait(async () => (await title()) === expected, 8000, 'Expected ' + expected)
+        .catch(async (err) => {
+          console.error('Got', await title(), await driver.getCurrentUrl(), await js('document.referrer'))
+          throw err
+        })
       assert.deepEqual(await js('[document.querySelector("video").paused,window.starts]'), [true, starts])
       if (!starts) assert.equal(await js('document.querySelector("video").muted'), true)
     }
-    const click = label => driver.findElement(By.xpath('//button[text()="' + label + '"]')).click()
-    const link = label => driver.findElement(By.linkText(label)).click()
-    const playing = (starts = 1) => driver.wait(() => js(`window.starts === ${starts} && !document.querySelector("video").paused && !document.querySelector("video").muted`), 6000, 'Expected playback')
+    const click = (label) => driver.findElement(By.xpath('//button[text()="' + label + '"]')).click()
+    const link = (label) => driver.findElement(By.linkText(label)).click()
+    const playing = (starts = 1) =>
+      driver.wait(
+        () =>
+          js(
+            `window.starts === ${starts} && !document.querySelector("video").paused && !document.querySelector("video").muted`
+          ),
+        6000,
+        'Expected playback'
+      )
     const noGate = () => js('!document.querySelector("#unscroll-gate")')
-    const seekEnd = () => driver.executeScript('document.querySelector("video").currentTime=document.querySelector("video").duration-.05')
-    const numbers = ({local}) => [local.direct, local.intentional]
+    const seekEnd = () =>
+      driver.executeScript(
+        'document.querySelector("video").currentTime=document.querySelector("video").duration-.05'
+      )
+    const numbers = ({ local }) => [local.direct, local.intentional]
     async function settings(values = {}) {
       await visit('/lab')
-      return lab({settings:{direct:60,...values}})
+      return lab({ settings: { direct: 60, ...values } })
     }
     async function openTab(label) {
       const handles = await driver.getAllWindowHandles()
       await link(label)
-      const child = await driver.wait(async () => (await driver.getAllWindowHandles()).find(id => !handles.includes(id)), 5000)
+      const child = await driver.wait(
+        async () => (await driver.getAllWindowHandles()).find((id) => !handles.includes(id)),
+        5000
+      )
       await driver.switchTo().window(child)
       return child
     }
@@ -110,22 +126,54 @@ async function run(origin, pref) {
 
     if (pref === 0) {
       await settings()
+      await visit('/shorts/a?duration=8')
+      await prompt(watch)
+      await driver.executeScript(`
+        const original=document.querySelector('video')
+        const replacement=original.cloneNode()
+        replacement.autoplay=false
+        replacement.controls=true
+        const inactive=document.createElement('div')
+        inactive.id='movie_player'
+        original.before(inactive)
+        inactive.append(original)
+        const active=document.createElement('div')
+        active.id='shorts-player'
+        inactive.before(active)
+        active.append(replacement)
+        replacement.onplay=()=>{if(!replacement.paused)window.starts++}
+      `)
+      await driver.wait(() => js('document.querySelector("video").readyState>0'), 5000)
+      await click('Watch')
+      await playing()
+      assert.equal(await js('document.querySelectorAll("video")[1].paused'), true)
+      console.log('PASS Watch selects the active replacement player')
       await visit('/shorts/a?duration=12')
       await prompt(watch)
       await driver.executeScript('document.querySelector("video").muted = false')
-      await driver.wait(() => js('document.querySelector("video").muted'), 3000, 'Site cleared mute before consent')
+      await driver.wait(
+        () => js('document.querySelector("video").muted'),
+        3000,
+        'Site cleared mute before consent'
+      )
       await click('Watch')
       await playing()
       for (const event of [
         'new WheelEvent("wheel",{cancelable:true})',
         'new Event("touchmove",{cancelable:true})',
         'new KeyboardEvent("keydown",{key:"N",shiftKey:true,cancelable:true})',
-        ...['ArrowDown','ArrowUp','PageDown','PageUp'].map(key => `new KeyboardEvent("keydown",{key:"${key}",cancelable:true})`)
-      ]) assert.equal(await js(`window.dispatchEvent(${event})`), false)
+        ...['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].map(
+          (key) => `new KeyboardEvent("keydown",{key:"${key}",cancelable:true})`
+        )
+      ])
+        assert.equal(await js(`window.dispatchEvent(${event})`), false)
       assert.equal(new URL(await driver.getCurrentUrl()).pathname, '/shorts/a')
       await seekEnd()
       await prompt(end, 1)
-      assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay'])
+      assert.deepEqual(
+        await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),
+        ['Replay']
+      )
       await click('Replay')
       await playing(2)
 
@@ -138,7 +186,7 @@ async function run(origin, pref) {
       await driver.navigate().back()
       await prompt(watch)
       await visit('/lab')
-      assert.equal((await lab()).local.direct,60)
+      assert.equal((await lab()).local.direct, 60)
       await driver.switchTo().newWindow('tab')
       await visit('/shorts/a?duration=8')
       await prompt(watch)
@@ -146,12 +194,15 @@ async function run(origin, pref) {
       await playing()
       await returnToPage()
       const open = await driver.getAllWindowHandles()
-      await lab({restore:true})
-      const restored = await driver.wait(async () => (await driver.getAllWindowHandles()).find(id => !open.includes(id)),5000)
+      await lab({ restore: true })
+      const restored = await driver.wait(
+        async () => (await driver.getAllWindowHandles()).find((id) => !open.includes(id)),
+        5000
+      )
       await driver.switchTo().window(restored)
       await prompt(watch)
       await returnToPage()
-      await settings({direct:0})
+      await settings({ direct: 0 })
       await visit('/shorts/a?duration=8')
       await prompt('That’s enough for today.')
       console.log('PASS M1.4 consent on open, reload, Back and tab restore; zero balance stops')
@@ -163,12 +214,12 @@ async function run(origin, pref) {
       await prompt(watch)
       await visit('/watch?v=a')
       await playing()
-      assert.equal(await noGate(),true)
+      assert.equal(await noGate(), true)
       await visit('/redirect?proof')
       await prompt(watch)
       await visit('/redirect')
       await playing()
-      assert.equal(await noGate(),true)
+      assert.equal(await noGate(), true)
       console.log('PASS M1.2 fixture regular and canonical-proven /watch, including local redirects')
 
       await openTab('New tab')
@@ -196,7 +247,7 @@ async function run(origin, pref) {
 
     for (const source of [results, comments]) {
       // A stale M1 autoplay preference must never bypass Q01.
-      await settings({intentional:60,autoplay:true})
+      await settings({ intentional: 60, autoplay: true })
       await visit(source)
       await link('Same tab')
       await prompt(play)
@@ -206,19 +257,19 @@ async function run(origin, pref) {
         await seekEnd()
         await prompt(end, 1)
         await click('Back to Search')
-        assert.equal(await driver.getCurrentUrl(),origin + results)
+        assert.equal(await driver.getCurrentUrl(), origin + results)
       }
       if (pref === 0 && source === comments) {
         await seekEnd()
         await prompt(end, 1)
         await click('Back to the previous page')
-        assert.equal(await driver.getCurrentUrl(),origin + comments)
+        assert.equal(await driver.getCurrentUrl(), origin + comments)
       }
     }
-    console.log('PASS Q01 manual Play even with legacy autoplay enabled, Firefox pref',pref)
+    console.log('PASS Q01 manual Play even with legacy autoplay enabled, Firefox pref', pref)
 
     if (pref === 0) {
-      await settings({intentional:60,autoplay:false})
+      await settings({ intentional: 60, autoplay: false })
       await visit(results)
       await link('Same tab')
       await prompt(play)
@@ -233,7 +284,7 @@ async function run(origin, pref) {
       await click('Play')
       await playing(2)
       console.log('PASS M1.6 Play required after returning to a previously playing tab')
-      for (const label of ['No referrer','New tab no referrer']) {
+      for (const label of ['No referrer', 'New tab no referrer']) {
         const previous = await driver.getWindowHandle()
         await visit(results)
         if (label.startsWith('New tab')) await openTab(label)
@@ -249,18 +300,18 @@ async function run(origin, pref) {
       await openTab('New tab')
       await prompt(play)
       await click('Go Back')
-      await driver.wait(async () => (await driver.getCurrentUrl()) === origin + '/',5000)
+      await driver.wait(async () => (await driver.getCurrentUrl()) === origin + '/', 5000)
       await driver.close()
       await driver.switchTo().window(previous)
 
-      const before = numbers(await settings({intentional:60}))
+      const before = numbers(await settings({ intentional: 60 }))
       await visit('/watch?v=course&list=course&duration=2')
       await playing()
       await seekEnd()
       await driver.wait(() => js('window.advances === 1 && window.starts === 2'), 6000)
-      assert.equal(await noGate(),true)
+      assert.equal(await noGate(), true)
       await visit('/lab')
-      assert.deepEqual(numbers(await lab()),before)
+      assert.deepEqual(numbers(await lab()), before)
       console.log('PASS M1.5 input guard, Replay, return controls, homepage fallback and course advancement')
     }
   })
@@ -268,12 +319,15 @@ async function run(origin, pref) {
 
 async function main() {
   try {
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     const origin = 'http://127.0.0.1:' + server.address().port
-    for (const pref of [0,5]) await run(origin, pref)
+    for (const pref of [0, 5]) await run(origin, pref)
   } finally {
     server.close()
   }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1 })
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})
