@@ -240,7 +240,7 @@ async function run(origin, pref) {
       await visit('/redirect')
       await playing()
       assert.equal(await noGate(), true)
-      await visit('/watch?v=late')
+      await visit('/watch?v=late&duration=8')
       await playing()
       await driver.executeScript(`
         const proof=document.createElement('link')
@@ -251,7 +251,7 @@ async function run(origin, pref) {
       `)
       assert.equal(await noGate(), true)
       await driver.executeScript("document.querySelector('link[rel=canonical]').href='/shorts/late'")
-      await driver.wait(async () => (await title()) === watch, 5000)
+      await prompt(watch, 1)
       assert.equal(
         await js('document.querySelector("video").paused && document.querySelector("video").muted'),
         true
