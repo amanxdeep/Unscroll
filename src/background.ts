@@ -1,6 +1,6 @@
 // Drop the opener on completion. Firefox can keep it across later address-bar visits.
 // These hints live only for a single navigation, never in extension storage.
-type LinkHint = {id: string, search: boolean, replay?: 'direct' | 'intentional'}
+type LinkHint = {id: string, search: boolean, created: number, replay?: 'direct' | 'intentional'}
 const links = new Map<number, LinkHint>()
 const newTabs = new Set<number>()
 browser.tabs.onCreated.addListener(tab => {
@@ -77,16 +77,16 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (!sender.tab) return
   if (message?.type === 'link' && sender.tab.id !== undefined && typeof message.id === 'string') {
     const tabId = sender.tab.id
-    const hint: LinkHint = {id:message.id, search:message.search === true}
+    const hint: LinkHint = {id:message.id, search:message.search === true, created:Date.now()}
     if (message.replay === 'direct' || message.replay === 'intentional') hint.replay = message.replay
     links.set(tabId, hint)
-    setTimeout(() => { if (links.get(tabId) === hint) links.delete(tabId) }, 5000)
+    setTimeout(() => { if (links.get(tabId) === hint) links.delete(tabId) }, hint.replay ? 30000 : 5000)
     return Promise.resolve(true)
   }
   if (message === 'canReveal') {
     return serial(async () => !!(await browser.storage.session.get('active')).active && (await balances()).intentional > 0)
   }
-  if (message?.type === 'entry') return entry(sender.tab, message.id)
+  if (message?.type === 'entry') return entry(sender.tab, message.id, message.navigationStart)
   if (sender.tab.id !== undefined && (sender.frameId === undefined || sender.frameId === 0)) {
     const tab = sender.tab.id
     if (message?.type === 'claim') return serial(() => claimPlayback(tab,message))
@@ -119,10 +119,15 @@ async function charge(bucket: 'direct' | 'intentional', seconds: number, qualifi
   return warningCount
 }
 
-async function entry(tab: browser.tabs.Tab, id: string) {
+async function entry(tab: browser.tabs.Tab, id: string, navigationStart: number) {
   const hint = tab.id === undefined ? undefined : links.get(tab.id)
   if (tab.id !== undefined) links.delete(tab.id)
-  const clicked = hint && hint.id === id
+  // A slow Replay can take longer than five seconds to reach document_start.
+  // Only the navigation initiated in that window may consume the one-shot hint.
+  const clicked = hint && hint.id === id && (hint.replay
+    ? Number.isFinite(navigationStart) && navigationStart >= hint.created &&
+      navigationStart <= hint.created + 5000 && Date.now() - hint.created < 30000
+    : Date.now() - hint.created < 5000)
   const opener = tab.id !== undefined && newTabs.has(tab.id) ? tab.openerTabId : undefined
   const parent = opener === undefined ? undefined : await browser.tabs.get(opener).catch(() => undefined)
   const state = await serial(balances)

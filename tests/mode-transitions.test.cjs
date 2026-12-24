@@ -7,6 +7,26 @@ const youtube = (id, windowId = 1, active = false) => ({id, windowId, active, ur
 const other = (id, windowId = 1, active = false) => ({id, windowId, active, url: 'https://example.com/'})
 const modes = (h, id) => h.sent.filter(s => s.id === id && s.message?.type === 'mode').map(s => s.message)
 
+test('Replay accepts a slow response only for the original timely navigation', async () => {
+  const h = extension()
+  const hint = () => h.send({type:'link', id:'clip', replay:'direct'}, h.from(1))
+  const arrive = navigationStart => h.send({type:'entry', id:'clip', navigationStart}, h.from(1))
+  await hint()
+  const start = h.clock.now + 100
+  h.advance(8000)
+  assert.equal((await arrive(start)).replay, 'direct')
+  assert.equal((await arrive(start)).replay, undefined)
+  await hint()
+  h.advance(5100)
+  assert.equal((await arrive(h.clock.now)).replay, undefined)
+  await hint()
+  assert.equal((await arrive(undefined)).replay, undefined)
+  await hint()
+  const original = h.clock.now
+  h.advance(30000)
+  assert.equal((await arrive(original)).replay, undefined)
+})
+
 test('starts in Strict Mode and only the popup can enter Intentional Mode', async () => {
   const h = extension()
   assert.deepEqual(await h.status(), {active: false, available: true, allowed: true})

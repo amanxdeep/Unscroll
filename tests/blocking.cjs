@@ -13,7 +13,12 @@ async function swipe(driver) {
     finger.move({x:150,y:80,duration:350}), finger.release()).perform()
 }
 
-const server = http.createServer((req, res) => {
+let slowReplay = false
+const server = http.createServer(async (req, res) => {
+  if (slowReplay && req.url === '/shorts/first') {
+    slowReplay = false
+    await new Promise(resolve => setTimeout(resolve, 5500))
+  }
   res.setHeader('Content-Type','text/html; charset=utf-8')
   res.end(`<!doctype html><body>
     <ytd-guide-entry-renderer id="nav"><a href="/shorts">Shorts</a></ytd-guide-entry-renderer>
@@ -101,7 +106,7 @@ async function main() {
       assert.ok(await js(video+'.paused'))
       const replay = async () => {
         await driver.findElement(By.xpath('//button[text()="Replay"]')).click()
-        await driver.wait(() => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),10000,'Replay failed to start original clip')
+        await driver.wait(() => js('location.pathname === "/shorts/first" && !document.querySelector("video").paused'),15000,'Replay failed to start original clip')
       }
       await replay()
       await change('/watch?v=lecture')
@@ -118,7 +123,9 @@ async function main() {
       await driver.wait(async()=>await title()==='End of Short',5000)
       await driver.executeScript(video+".dispatchEvent(new Event('durationchange'))")
       assert.deepEqual(await js('Array.from(document.querySelectorAll("#unscroll-gate button"), b=>b.textContent)'),['Replay','Return to Strict Mode'])
+      slowReplay = true
       await replay()
+      assert.equal(slowReplay,false)
       console.log('PASS M2 new Shorts blocked on in-page navigation, regular playback and scrolling restored')
     })
   } finally { server.close() }

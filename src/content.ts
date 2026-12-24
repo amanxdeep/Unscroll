@@ -536,7 +536,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     for (const [video, muted] of original) video.muted = muted
   })
   update()
-  browser.runtime.sendMessage({type:'entry', id}).then((value: Settings) => {
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  const navigationStart = navigation?.type === 'navigate' ? performance.timeOrigin : undefined
+  browser.runtime.sendMessage({type:'entry', id, navigationStart}).then((value: Settings) => {
     if (signal.aborted) return
     settings = value
     search = searchSource || value.search || (URL.canParse(document.referrer) && new URL(document.referrer).pathname === '/results')

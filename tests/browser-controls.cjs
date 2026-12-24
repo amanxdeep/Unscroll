@@ -20,7 +20,7 @@ const server = http.createServer((request,response)=>{
   }
   response.setHeader('Content-Type','text/html; charset=utf-8')
   response.end('<!doctype html><meta charset=utf-8><title>Unscroll fixture</title>'
-    +(url.pathname.startsWith('/shorts/')?'<video autoplay controls src="/media"></video>':'<a href="/shorts/test">Open Short</a>'))
+    +(url.pathname==='/shorts/test'?'<video autoplay controls src="/media"></video>':'<a href="/shorts/test">Open Short</a>'))
 })
 async function exercisePage() {
   const get = selector => document.querySelector(selector)
@@ -85,12 +85,17 @@ async function run(){
       await lab({settings:{intentional:60,views:1,nextWarning:2}})
       await driver.switchTo().newWindow('tab')
       const playTab=await driver.getWindowHandle()
+      await driver.get(origin+'/shorts/missing')
+      await prompt('Unable to find the player. Protection may be incomplete.',15000)
+      assert.equal(await js('document.querySelector("#unscroll-gate button").textContent'),'Go Back')
+      console.log('PASS E03 missing player warns and keeps the Short blocked')
       await driver.get(origin+'/start')
       await driver.findElement(By.linkText('Open Short')).click()
       await prompt('Play this Short?')
       await click('Play')
       await prompt('Take a moment',12000)
       assert.equal(await js('document.querySelector("video").paused'),true)
+      assert.equal(await js('document.activeElement.textContent'),'Return to Strict Mode')
       const resume=await driver.findElement(By.xpath('//button[text()="Continue watching"]'))
       assert.equal(await resume.isEnabled(),false)
       await driver.wait(()=>resume.isEnabled(),8000)
