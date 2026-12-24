@@ -23,7 +23,8 @@ async function balances(): Promise<DailyBalances> {
     scheduleAccountingWake(state)
     return state
   }
-  const state = stored as DailyBalances
+  // Earlier profiles may have a balance without an overrun counter.
+  const state = {intentionalOverrun:0, directOverrun:0, ...stored} as DailyBalances
   const next = applyDueLimits(state, now)
   if (next !== state) {await browser.storage.local.set(next);scheduleAccountingWake(next)}
   return next

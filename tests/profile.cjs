@@ -16,13 +16,17 @@ async function profile(autoplay, run) {
     driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).build()
     console.log('Firefox', (await driver.getCapabilities()).get('browserVersion'), 'autoplay pref', autoplay)
     const page = await driver.getWindowHandle()
-    async function install(origin, allowPrivateBrowsing, popupTest) {
+    async function install(origin, allowPrivateBrowsing, popupTest, pageTest) {
       fs.cpSync('dist', tmp, {recursive:true})
       const file = path.join(tmp,'manifest.json')
       const manifest = JSON.parse(fs.readFileSync(file))
       manifest.host_permissions = manifest.content_scripts[0].matches = ['http://127.0.0.1/*']
       manifest.permissions.push('sessions')
       fs.writeFileSync(file, JSON.stringify(manifest))
+      // Firefox disallows WebDriver executeScript on extension pages.
+      if (pageTest) for (const name of ['settings','history']) {
+        fs.appendFileSync(path.join(tmp,name+'.js'), '\n;(' + pageTest + ')().then(result => browser.storage.session.set({pageResult:result}), error => browser.storage.session.set({pageResult:String(error)}))')
+      }
       if (popupTest) fs.appendFileSync(path.join(tmp,'popup.js'), '\n;(' + popupTest + ')()')
       fs.appendFileSync(path.join(tmp,'policy.js'), `
         onYouTube = url => url.origin === ${JSON.stringify(origin)}

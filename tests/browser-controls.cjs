@@ -22,42 +22,66 @@ const server = http.createServer((request,response)=>{
   response.end('<!doctype html><meta charset=utf-8><title>Unscroll fixture</title>'
     +(url.pathname.startsWith('/shorts/')?'<video autoplay controls src="/media"></video>':'<a href="/shorts/test">Open Short</a>'))
 })
+async function exercisePage() {
+  const get = selector => document.querySelector(selector)
+  async function until(check) {
+    const deadline = Date.now()+40000
+    while (!check()) {
+      if (Date.now()>deadline) throw Error('Timeout waiting for '+check)
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+  }
+  if (location.pathname === '/settings.html') {
+    await until(()=>get('#private-access').textContent.includes('enabled'))
+    if (get('#intentional').options.length!==10) throw Error('Missing limit options')
+    get('#intentional').value='2'
+    get('button[type=submit]').click()
+    await until(()=>get('.pending').textContent.includes('2 minutes'))
+    get('.cancel').click()
+    await until(()=>get('.cancel').hidden)
+    return 'settings'
+  }
+  await until(()=>get('#daily').textContent.includes('Unique Shorts'))
+  get('#begin-clear').click()
+  await until(()=>!get('#clear-form').hidden)
+  if (!get('#clear-final').disabled) throw Error('Early deletion enabled')
+  get('#clear-cancel').click()
+  await until(()=>get('#clear-form').hidden)
+  const start=Date.now()
+  get('#begin-clear').click()
+  await until(()=>!get('#clear-phrase').disabled)
+  if (Date.now()-start<30000) throw Error('Deletion wait too short')
+  get('#clear-phrase').value='DELETE MY HISTORY'
+  get('#clear-phrase').dispatchEvent(new Event('input'))
+  if (!get('#clear-final').disabled) throw Error('Missing final confirmation')
+  get('#clear-confirm').click()
+  get('#clear-final').click()
+  await until(()=>get('#daily').textContent.includes('No normal-window'))
+  return 'history'
+}
 async function run(){
   server.listen(0,'127.0.0.1');await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
   try {
     await profile(0,async({driver,page,install,lab})=>{
-      await install(origin,true)
+      await install(origin,true,undefined,exercisePage)
       const js=source=>driver.executeScript('return '+source)
       const click=label=>driver.findElement(By.xpath('//button[text()="'+label+'"]')).click()
       const heading=()=>js('document.querySelector("#unscroll-gate[open] h2")?.textContent')
       const prompt=(title,ms=10000)=>driver.wait(async()=>await heading()===title,ms,'Expected '+title)
-      async function openPage(file){
-        await driver.switchTo().window(page)
-        const previous=new Set(await driver.getAllWindowHandles())
-        await lab({openPage:file})
-        const handle=await driver.wait(async()=>(await driver.getAllWindowHandles()).find(id=>!previous.has(id)),5000)
-        await driver.switchTo().window(handle)
+      async function exercise(name) {
+        await lab({openPage:name+'.html'})
+        const result=await driver.wait(async()=>{
+          const value=(await lab()).session.pageResult
+          return value && (name==='settings' || value!=='settings') && value
+        },50000,'Expected '+name)
+        assert.equal(result,name)
       }
-      await openPage('settings.html')
-      await driver.wait(()=>js('document.querySelector("#intentional").options.length===10'),5000)
-      await driver.findElement(By.css('#intentional option[value="2"]')).click()
-      await driver.findElement(By.css('form[data-allowance="intentional"] button[type=submit]')).click()
-      await driver.wait(()=>js('document.querySelector("form[data-allowance=intentional] .pending").textContent.includes("2 minutes")'),5000)
-      await driver.findElement(By.css('form[data-allowance="intentional"] .cancel')).click()
-      await driver.wait(()=>js('document.querySelector("form[data-allowance=intentional] .cancel").hidden'),5000)
-      await driver.close()
-      await driver.switchTo().window(page)
-      assert.equal((await lab()).local.intentional,60)
+      await exercise('settings')
+      const limits=(await lab()).local
+      assert.equal(limits.intentional,60)
+      assert.deepEqual(limits.pendingLimits,{})
       console.log('PASS F03 pending increase and cancellation through settings UI')
-      await openPage('history.html')
-      await driver.wait(()=>js('document.querySelector("#daily").textContent.includes("No normal-window")'),5000)
-      await driver.findElement(By.id('begin-clear')).click()
-      await driver.wait(()=>js('!document.querySelector("#clear-form").hidden'),5000)
-      assert.equal(await js('document.querySelector("#clear-final").disabled'),true)
-      await driver.findElement(By.id('clear-cancel')).click()
-      await driver.close()
-      await driver.switchTo().window(page)
       await lab({settings:{intentional:60,views:1,nextWarning:2}})
       await driver.switchTo().newWindow('tab')
       const playTab=await driver.getWindowHandle()
@@ -88,6 +112,11 @@ async function run(){
       assert.equal(after.session.active,false)
       assert.equal(after.local.views,3)
       console.log('PASS F12 unanswered warning restores Strict after 30 seconds')
+      await exercise('history')
+      const cleared=(await lab()).local
+      assert.ok(Object.keys(after.local).some(key=>key.startsWith('history:')))
+      assert.deepEqual(cleared,Object.fromEntries(Object.entries(after.local).filter(([key])=>!key.startsWith('history:'))))
+      console.log('PASS F16 history deletion after 30 seconds preserves all other data')
     })
   } finally {server.close()}
 }

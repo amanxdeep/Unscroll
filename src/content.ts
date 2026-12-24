@@ -202,6 +202,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
       const left=changes.intentional.newValue
       settings.intentional=settings.active || left===0 ? left : undefined
     }
+    const balance = fromYouTube ? changes.intentional : changes.direct
+    if (balance && balance.oldValue === 0 && Number(balance.newValue) > 0 &&
+        dialog.open && dialog.querySelector('h2')?.textContent === exhausted) started = false
     if (!started) update()
     else if (dialog.open && dialog.querySelector('h2')?.textContent==='End of Short'
              && (fromYouTube?settings.intentional:settings.direct)===0) show(exhausted)
@@ -306,7 +309,9 @@ function guard(signal: AbortSignal, id: string, selected: ClipSelection) {
     headline.textContent = 'Take a moment'
     const explanation = document.createElement('p')
     const hypothetical = projection(message.count)
-    explanation.textContent = `You have chosen ${message.count} Intentional views today. Imagine unrestricted viewing of ${hypothetical.hypothetical} Shorts per day at 30 seconds each.`
+    const example = `${hypothetical.hypothetical} Shorts a day without a limit, at 30 seconds each`
+    const prompt = Math.random() < 0.5 ? `Imagine watching ${example}.` : `What if you watched ${example}?`
+    explanation.textContent = `You have chosen ${message.count} Intentional views today. ${prompt}`
     const cost = document.createElement('p')
     cost.className = 'unscroll-projection'
     cost.textContent = `Hypothetically: ${hypothetical.daily} a day, or ${hypothetical.yearly} a year. This is not your actual usage or a prediction.`
