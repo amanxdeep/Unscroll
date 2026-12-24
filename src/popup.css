@@ -17,6 +17,10 @@ header {
   font-weight: 750;
   margin-bottom: 16px;
 }
+h1 {
+  margin: 0;
+  font: inherit;
+}
 strong {
   font-size: 13px;
   background: #d8f5e4;

@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
 const { Builder } = require('selenium-webdriver')
+const { Command } = require('selenium-webdriver/lib/command')
 const firefox = require('selenium-webdriver/firefox')
 
 async function profile(autoplay, run) {
@@ -98,7 +99,13 @@ async function profile(autoplay, run) {
         })
       `
       )
-      const extension = await driver.installWebExtension(tmp, { permanent: false, allowPrivateBrowsing })
+      // Keep the fixture readable for Firefox 140, which can lose the driver-uploaded temporary XPI.
+      const extension = await driver.execute(
+        new Command('install addon')
+          .setParameter('path', tmp)
+          .setParameter('temporary', true)
+          .setParameter('allowPrivateBrowsing', allowPrivateBrowsing)
+      )
       await driver.get(origin + '/lab')
       return extension
     }

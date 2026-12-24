@@ -44,6 +44,8 @@ async function exercisePage() {
   if (location.pathname === '/settings.html') {
     await until(() => get('#private-access').textContent.includes('enabled'))
     if (get('#intentional').options.length !== 10) throw Error('Missing limit options')
+    for (const button of document.querySelectorAll('button[aria-label]'))
+      if (!button.ariaLabel.includes(button.textContent.trim())) throw Error('Accessible name excludes label')
     get('#intentional').value = '2'
     get('button[type=submit]').click()
     await until(() => get('.pending').textContent.includes('2 minutes'))

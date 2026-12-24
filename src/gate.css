@@ -33,7 +33,7 @@
   color: white;
 }
 #unscroll-gate button:focus-visible {
-  outline: 3px solid #31bc8a;
+  outline: 3px solid CanvasText;
   outline-offset: 3px;
 }
 html:has(#unscroll-gate) :is(#navigation-button-up, #navigation-button-down) {

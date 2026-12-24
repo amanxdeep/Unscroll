@@ -1,7 +1,7 @@
 // Firefox's real autoplay policy and navigation, against a loopback fixture.
 const http = require('node:http')
 const assert = require('node:assert/strict')
-const { By } = require('selenium-webdriver')
+const { By, Key } = require('selenium-webdriver')
 const profile = require('./profile.cjs')
 
 function silence(seconds) {
@@ -275,7 +275,13 @@ async function run(origin, pref) {
         ),
         true
       )
-      console.log('PASS late matching evidence, focus and dialog scrolling')
+      const tab = () => driver.actions().sendKeys(Key.TAB).perform()
+      await tab()
+      assert.equal(await js('document.activeElement.textContent'), 'Go Back')
+      assert.equal(await js('getComputedStyle(document.activeElement).outlineWidth'), '3px')
+      await tab()
+      assert.equal(await js('document.activeElement.textContent'), 'Watch')
+      console.log('PASS late matching evidence, keyboard focus and dialog scrolling')
       await visit('/watch?v=regular')
       console.log('PASS M1.2 fixture regular and canonical-proven /watch, including local redirects')
 
