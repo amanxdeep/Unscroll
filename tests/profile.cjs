@@ -92,6 +92,8 @@ async function profile(autoplay, run) {
             }
             if (open) await browser.windows.create({incognito:true,url:open})
             if (restore) await browser.sessions.restore()
+            // Read after previously submitted playback receipts have committed.
+            await serial(async () => {})
             return {alarm:await browser.alarms.get(idleAlarm),allowed:await browser.extension.isAllowedIncognitoAccess(),
               badge:await browser.action?.getBadgeText({}),
               session:await browser.storage.session.get(null),local:await browser.storage.local.get(null)}

@@ -86,7 +86,13 @@ async function run() {
         await click(label)
         await driver.wait(async () => !(await paused()), 5000, 'Playback did not begin')
       }
-      const pause = () => js('document.querySelector("video").pause()')
+      const pause = () =>
+        js(`new Promise(resolve => {
+          const video = document.querySelector('video')
+          if (video.paused) return resolve(true)
+          video.addEventListener('pause', () => resolve(true), { once: true })
+          video.pause()
+        })`)
       const played = (seconds) =>
         driver.wait(
           () => js(`document.querySelector("video").currentTime >= ${seconds}`),
