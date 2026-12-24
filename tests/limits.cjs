@@ -226,12 +226,13 @@ async function run() {
       console.log(
         'PASS both limits and Intentional views are shared; private activity leaves no stored identifiers or history'
       )
-      await lab({ settings: { direct: 2 } })
+      await lab({ settings: { direct: 6 } })
       await switchTo(normal)
       await visit('/shorts/refill?seconds=15')
       await prompt(watch)
       await start('Watch')
       await played(0.5)
+      assert.equal(await js('document.querySelector("#unscroll-warning")!==null'), true)
       await switchTo(page)
       await lab({ settings: { matureDirect: true } })
       await switchTo(normal)

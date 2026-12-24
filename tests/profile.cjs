@@ -72,7 +72,7 @@ async function profile(autoplay, run) {
               })
               if (views !== undefined) await browser.storage.local.set({views})
               if (nextWarning !== undefined) await browser.storage.local.set({nextWarning})
-              if (direct !== undefined) await browser.storage.local.set({direct})
+              if (direct !== undefined) await browser.storage.local.set({direct,directOverrun:0})
               if (intentional !== undefined) {
                 await browser.storage.local.set({intentional})
                 await serial(() => changeMode(true))
