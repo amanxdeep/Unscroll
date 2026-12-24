@@ -32,6 +32,17 @@ test('Replay accepts a slow response only for the original timely navigation', a
   assert.equal((await arrive(original)).replay, undefined)
 })
 
+test('Replay tolerates clock rounding but rejects an earlier document', async () => {
+  const h = extension()
+  for (const offset of [-1, -2, -3]) {
+    await h.send({ type: 'link', id: 'clip', replay: 'direct' }, h.from(1))
+    const navigationStart = h.clock.now + offset
+    h.advance(5500)
+    const result = await h.send({ type: 'entry', id: 'clip', navigationStart }, h.from(1))
+    assert.equal(result.replay, offset >= -2 ? 'direct' : undefined)
+  }
+})
+
 test('starts in Strict Mode and only the popup can enter Intentional Mode', async () => {
   const h = extension()
   assert.deepEqual(await h.status(), { active: false, available: true, allowed: true })

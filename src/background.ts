@@ -154,7 +154,8 @@ async function entry(tab: browser.tabs.Tab, id: string, navigationStart?: number
     (hint.replay
       ? typeof navigationStart === 'number' &&
         Number.isFinite(navigationStart) &&
-        navigationStart >= hint.created &&
+        // Firefox rounds the page and background clocks independently.
+        navigationStart >= hint.created - 2 &&
         navigationStart <= hint.created + 5000 &&
         Date.now() - hint.created < 30000
       : Date.now() - hint.created < 5000)
