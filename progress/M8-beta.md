@@ -52,3 +52,13 @@ Clean verification of 13a3755 passed 26 Firefox fixture checks and 13 live check
 The [first Linux workflow](https://github.com/amanxdeep/Unscroll/actions/runs/51520458394) timed out after pressing Replay. A local rerun with [fixture diagnostics](../tests/blocking.cjs) reproduced the same symptom. The original clip was ready, but Firefox reported the navigation start 1 ms before the background timestamp, so the gate requested fresh consent. A new [clock test](../tests/mode-transitions.test.cjs) failed before the fix. Commit 82d1a1f allows 2 ms of negative clock skew. The same tab, same clip, navigation type, five-second start window, 30-second response deadline and single-use checks still apply. The new test rejects 3 ms of negative skew. All 55 unit tests and both ordinary and slow-response Firefox Replay cases passed locally.
 
 The [Linux workflow for 82d1a1f](https://github.com/amanxdeep/Unscroll/actions/runs/51521171171) passed dependency installation, lint, formatting, unit coverage and all five Firefox scripts before integration. The local live run passed all 13 checks with no inconclusive results. Final unit coverage was 94.88% of loaded lines, 86.36% of branches and 84.26% of functions.
+
+### 2026-12-24 · Goose review
+
+Nine regressions failed on f9088ec. The [lease tests](../tests/playback-lease.test.cjs) cover fresh and resumed plays, delayed receipts at reset, stale tabs, Strict Mode, exhaustion, late grace checkpoints, warning failure, storage retries and partial balances. The [Firefox tests](../tests/firefox.cjs) exercise replacement during play, a reused media element, late metadata, dialog focus and scrolling, and return to search in a new tab.
+
+The clean Windows build passed lint, formatting and 67 unit tests. Node covered 95.34% of lines, 86.04% of branches and 82.88% of functions in loaded scripts only. All five Firefox scripts passed on Windows. The live check passed 13 cases, including both course lessons, with no inconclusive results. An inconclusive live check now returns a failing exit code. The unsigned build is 94,427 bytes unpacked.
+
+Linux Firefox reported OnMediaSinkAudioError on the replacement element. The [workflow](https://github.com/amanxdeep/Unscroll/actions/runs/51529220220) passed with a virtual audio output and the same playback assertions.
+
+A delayed checkpoint stops further play when received. A stalled browser can still overshoot, and persistent storage failure during unload can lose the last receipt. The icon is provisional. Signed lifecycle testing, minimum Firefox compatibility, screen reader and toolbar checks, performance measurements and final product decisions remain open.

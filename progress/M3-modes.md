@@ -36,3 +36,5 @@ The popup ran in an extension tab with a real 15-second wait. Tests checked the 
 2026-12-24 · [Route detection](../src/content.ts), [playback](../src/player.ts) and [dialogs](../src/gate.ts) have separate responsibilities. Typed [messages](../src/messages.ts) cover extension requests and tab events. Screen transitions use explicit states so copy changes cannot alter playback. The [Firefox test](../tests/firefox.cjs) now exercises a replacement player with an inactive regular player still in the page.
 
 2026-12-24 · The clean Firefox profile rejected permanent installation of the unsigned [review build](M9-release.md) with ERROR_SIGNEDSTATE_REQUIRED. Keep M3 in review pending persistent checks on a signed build.
+
+2026-12-24 · The [Goose review follow-up](M8-beta.md#2026-12-24--goose-review) covers missed Strict notifications, exhaustion after release and settings changes, and warning failures. Restart and re-enable still need a signed build.
