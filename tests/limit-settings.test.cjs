@@ -51,3 +51,19 @@ test('F03 next accounting alarm chooses reset or pending maturity without pollin
   const pending = { ...state, pendingLimits: { intentional: { limit: 120, at: morning + 8 * 3600000 } } }
   assert.equal(nextAccountingDue(pending), morning + 8 * 3600000)
 })
+
+test('UA-03 saving effective limit preserves pending increase in either allowance', () => {
+  const base = { ...start(), limits: { intentional: 60, direct: 120 } }
+  const both = changeLimit(changeLimit(base, 'intentional', 3, 1000), 'direct', 5, 2000)
+  const keepInt = changeLimit(both, 'intentional', 1, 5000)
+  assert.deepEqual({ ...keepInt.pendingLimits.intentional }, { limit: 180, at: 1000 + day })
+  assert.deepEqual({ ...keepInt.pendingLimits.direct }, { limit: 300, at: 2000 + day })
+  assert.equal(nextAccountingDue(keepInt), nextAccountingDue(both))
+  const keepDir = changeLimit(keepInt, 'direct', 2, 6000)
+  assert.deepEqual({ ...keepDir.pendingLimits.direct }, { limit: 300, at: 2000 + day })
+  assert.deepEqual({ ...keepDir.pendingLimits.intentional }, { limit: 180, at: 1000 + day })
+  const lowered = changeLimit(keepDir, 'direct', 1, 7000)
+  assert.equal(limitFor(lowered, 'direct'), 60)
+  assert.equal(lowered.pendingLimits.direct, undefined)
+  assert.deepEqual({ ...lowered.pendingLimits.intentional }, { limit: 180, at: 1000 + day })
+})

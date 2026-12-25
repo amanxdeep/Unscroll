@@ -1,105 +1,171 @@
-:root {
-  color-scheme: light dark;
-  font:
-    16px / 1.55 system-ui,
-    sans-serif;
-}
-body {
-  margin: 0;
-  background: Canvas;
-  color: CanvasText;
-}
 main {
-  max-width: 42rem;
+  max-width: 44rem;
   margin: auto;
-  padding: 1.75rem;
+  padding: 20px;
+}
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+p {
+  margin: 6px 0;
 }
 section {
-  border: 1px solid GrayText;
-  border-radius: 0.75rem;
-  padding: 1rem 1.25rem;
-  margin-top: 1rem;
+  background: var(--s);
+  border: 1px solid var(--b);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-top: 14px;
 }
-h1,
-h2 {
-  line-height: 1.25;
+section.row,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
 }
-form {
-  padding-block: 0.8rem;
-  border-top: 1px solid GrayText;
+form[data-allowance] {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--b);
+}
+.ctl,
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 label {
   display: block;
   font-weight: 650;
 }
-button,
-select {
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  margin: 0.25rem 0.25rem 0.25rem 0;
+.hint {
+  display: block;
+  color: var(--m);
+  font-size: 13px;
 }
-button {
-  background: #116342;
-  color: white;
-  border: 1px solid transparent;
-  cursor: pointer;
+.pending {
+  padding: 6px 10px;
+  background: var(--ib);
+  color: var(--if);
+  border-left: 3px solid var(--if);
+  border-radius: 4px;
+  font-size: 13.5px;
 }
-button:disabled {
-  background: GrayText;
-  cursor: default;
+.sub {
+  font-size: 13.5px;
 }
-:focus-visible {
-  outline: 3px solid #1778b9;
-  outline-offset: 3px;
-}
-.pending:empty,
-#settings-status:empty {
-  display: none;
-}
-[hidden] {
-  display: none !important;
-}
-
-a {
-  color: LinkText;
-}
-@media (prefers-color-scheme: dark) {
-  :focus-visible {
-    outline-color: #90caff;
-  }
-}
-dt {
-  font-weight: 700;
-  margin-top: 0.75rem;
-}
-dd {
-  margin: 0.25rem 0 0.75rem;
-}
-
 details {
-  border-top: 1px solid GrayText;
-  margin-top: 1rem;
-  padding-block: 0.5rem;
+  margin-top: 16px;
+  border-top: 1px solid var(--b);
+  padding-top: 6px;
 }
 summary {
   cursor: pointer;
-  padding-block: 0.5rem;
-  font-weight: 650;
+  padding: 6px 0;
+  font-weight: 600;
+  color: var(--m);
 }
-#activation label {
-  margin-block: 0.75rem;
+details details {
+  margin: 6px 0 0 16px;
+  padding: 4px 0 0 12px;
+  border-top: 0;
+  border-left: 2px solid var(--b);
 }
-#phrase {
+#activation,
+#clear-form {
+  margin-top: 10px;
+  padding: 14px;
+  background: var(--s2);
+  border: 1px solid var(--b);
+  border-radius: 8px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  min-height: 36px;
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+}
+#activation b,
+#clear-form b {
+  padding: 1px 5px;
+  background: var(--s);
+  border-radius: 4px;
+}
+#phrase,
+#clear-phrase {
   display: block;
   width: 100%;
-  box-sizing: border-box;
-  padding: 0.65rem;
-  margin-bottom: 0.75rem;
-  font: inherit;
+  margin: 6px 0 10px;
 }
-#begin,
 #confirm:enabled {
-  background: #ffe1a6;
-  color: #49300c;
+  background: var(--s);
+  border-color: var(--fg);
+}
+#summaries {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+dt {
+  font-weight: 650;
+  margin-top: 10px;
+}
+dt:first-child {
+  margin-top: 0;
+}
+dd {
+  margin: 2px 0 0;
+  color: var(--m);
+}
+#daily {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+#daily li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--b);
+}
+#daily li:last-child {
+  border-bottom: 0;
+}
+.cancel,
+#older,
+.acts {
+  margin-top: 8px;
+}
+#settings-status:empty,
+#mode-notice:empty,
+#history-status:empty,
+.pending:empty,
+.sub:empty {
+  display: none;
+}
+@media (max-width: 480px) {
+  .ctl,
+  .ctl :is(select, button),
+  .acts button {
+    width: 100%;
+  }
 }

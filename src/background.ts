@@ -74,8 +74,8 @@ browser.runtime.onMessage.addListener((input: Command | ActionRequest, sender) =
           message.confirm !== true
         )
           return false
-        await browser.storage.session.remove('clearRequests')
         await removeHistory()
+        await browser.storage.session.remove('clearRequests')
         return true
       })
   }

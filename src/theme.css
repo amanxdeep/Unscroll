@@ -1,0 +1,134 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f5;
+  --s: #fff;
+  --s2: #eef1ee;
+  --fg: #17221d;
+  --m: #4c5b53;
+  --b: #cbd4ce;
+  --ok: #116342;
+  --ok2: #0d4f35;
+  --sb: #dff3e7;
+  --sf: #104933;
+  --ib: #fff0cf;
+  --if: #523508;
+  --pb: #f1f3f1;
+  --pf: #34423b;
+  --d: #b42332;
+  --df: #9c1d2a;
+  --f: #0f6aa8;
+  --db: #e4e8e5;
+  --dc: #526059;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161c19;
+    --s: #1f2824;
+    --s2: #26322c;
+    --fg: #edf3ef;
+    --m: #adbbb3;
+    --b: #3a4841;
+    --ok2: #187a53;
+    --sb: #173a2c;
+    --sf: #b6ebd0;
+    --ib: #453312;
+    --if: #ffe1a6;
+    --pb: #2c3631;
+    --pf: #dce4df;
+    --df: #ff9da7;
+    --f: #90caff;
+    --db: #2a332e;
+    --dc: #9ba9a2;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    15px / 1.5 system-ui,
+    sans-serif;
+}
+button,
+select,
+input:not([type="checkbox"]),
+.btn {
+  font: inherit;
+  min-height: 36px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid var(--b);
+  background: var(--s);
+  color: var(--fg);
+  padding: 6px 12px;
+}
+button,
+.btn {
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:is(button, select, input):disabled {
+  background: var(--db);
+  color: var(--dc);
+  cursor: default;
+}
+button:hover:enabled,
+.btn:hover {
+  background: var(--s2);
+}
+button.primary {
+  background: var(--ok);
+  color: #fff;
+  border-color: transparent;
+}
+button.primary:hover:enabled {
+  background: var(--ok2);
+}
+button.danger {
+  color: var(--df);
+  border-color: var(--df);
+  background: transparent;
+}
+button.danger-fill:enabled {
+  background: var(--d);
+  color: #fff;
+  border-color: transparent;
+}
+:focus-visible {
+  outline: 3px solid var(--f);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+.muted {
+  color: var(--m);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (forced-colors: active) {
+  button,
+  .btn,
+  select,
+  input,
+  section,
+  .pill,
+  .notice {
+    border: 1px solid ButtonText;
+  }
+  button.primary,
+  button.danger-fill:enabled {
+    background: Highlight;
+    color: HighlightText;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

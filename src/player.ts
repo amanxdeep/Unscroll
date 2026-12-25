@@ -260,7 +260,7 @@ function guard(
         (allowed.duration - allowed.currentTime) / allowed.playbackRate >= meter.remaining)
     ) {
       warned = true
-      warning.textContent = 'Your limit is near. Only this Short can finish.'
+      warning.textContent = 'Limit almost reached. This Short can run up to 30 seconds past it.'
       ;(document.fullscreenElement ?? document.body).append(warning)
     }
     meter.start(performance.now())

@@ -37,6 +37,7 @@ test('E01/P03 package contains extension entry points and only scoped permission
         assert.ok(fs.existsSync(path.join(dist, match[1])), match[1])
       }
       assert.doesNotMatch(html, /<script(?!\s+src=)/i)
+      assert.doesNotMatch(html, /<\/button><button/i, 'UA-09 adjacent buttons lost separating whitespace')
     }
   }
   assert.deepEqual(

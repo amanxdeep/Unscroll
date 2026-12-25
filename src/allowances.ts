@@ -46,8 +46,9 @@ function changeLimit(state: DailyBalances, bucket: Allowance, minutes: number, n
     if (pendingLimits[bucket]?.limit !== limit) pendingLimits[bucket] = { limit, at: now + 24 * 3600000 }
     return { ...state, pendingLimits }
   }
+  if (limit === current) return state
   delete pendingLimits[bucket]
-  return { ...(limit < current ? withLimit(state, bucket, limit) : state), pendingLimits }
+  return { ...withLimit(state, bucket, limit), pendingLimits }
 }
 function cancelLimit(state: DailyBalances, bucket: Allowance): DailyBalances {
   const pendingLimits = { ...state.pendingLimits }

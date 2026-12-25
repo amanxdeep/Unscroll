@@ -1,57 +1,83 @@
 #unscroll-gate {
   color-scheme: light dark;
+  box-sizing: border-box;
   color: CanvasText;
   background: Canvas;
-  border: none;
-  border-radius: 18px;
-  padding: 28px;
-  max-width: min(380px, 80vw);
-  max-height: 80vh;
+  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: min(400px, 90vw);
+  max-height: 85vh;
   overflow: auto;
   overscroll-behavior: contain;
   font:
-    16px system-ui,
+    16px / 1.45 system-ui,
     sans-serif;
 }
 #unscroll-gate::backdrop {
-  background: rgb(8 14 22 / 94%);
+  background: rgb(8 14 22 / 90%);
 }
 #unscroll-gate h2 {
-  margin: 0 0 22px;
-  font-size: 21px;
+  margin: 0 0 14px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: CanvasText;
+}
+#unscroll-gate h2[tabindex="-1"] {
+  outline: none;
+}
+#unscroll-gate p {
+  margin: 0 0 14px;
+  color: CanvasText;
+}
+#unscroll-gate .unscroll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 #unscroll-gate button {
-  border: 1px solid GrayText;
-  border-radius: 9px;
-  margin-right: 10px;
-  padding: 12px 18px;
+  box-sizing: border-box;
+  min-height: 44px;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid color-mix(in srgb, CanvasText 30%, transparent);
+  border-radius: 8px;
+  padding: 10px 16px;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
-#unscroll-gate button:first-of-type {
+#unscroll-gate button.unscroll-primary {
   background: #116342;
-  color: white;
+  color: #fff;
+  border-color: transparent;
 }
 #unscroll-gate button:focus-visible {
-  outline: 3px solid CanvasText;
-  outline-offset: 3px;
+  outline: 3px solid #0f6aa8;
+  outline-offset: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  #unscroll-gate button:focus-visible {
+    outline-color: #90caff;
+  }
 }
 html:has(#unscroll-gate) :is(#navigation-button-up, #navigation-button-down) {
   display: none !important;
 }
-
 #unscroll-warning {
   position: fixed;
   z-index: 2147483647;
   bottom: 10%;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
   background: #17221f;
-  color: white;
-  padding: 12px 18px;
+  color: #fff;
+  border: 1px solid rgb(255 255 255 / 24%);
+  padding: 10px 16px;
   border-radius: 8px;
   font:
-    16px system-ui,
+    15px / 1.4 system-ui,
     sans-serif;
   pointer-events: none;
 }
@@ -102,7 +128,28 @@ yt-tab-shape[tab-title="Shorts" i],
   display: none !important;
 }
 
-#unscroll-exit,
+#unscroll-exit {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  background: #116342;
+  color: #fff;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  padding: 10px 18px;
+  font:
+    700 15px / 1.2 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#unscroll-exit:focus-visible {
+  outline: 3px solid #90caff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #080e16;
+}
 #unscroll-gate #unscroll-exit {
   position: fixed;
   top: 16px;
@@ -110,41 +157,76 @@ yt-tab-shape[tab-title="Shorts" i],
   transform: translateX(-50%);
   z-index: 2147483647;
   background: #116342;
-  color: white;
-  border: 2px solid white;
-  border-radius: 24px;
-  padding: 12px 20px;
+  color: #fff;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  padding: 10px 18px;
   font:
-    700 16px system-ui,
+    700 15px / 1.2 system-ui,
     sans-serif;
   white-space: nowrap;
   cursor: pointer;
 }
-
+#unscroll-gate #unscroll-exit:focus-visible {
+  outline: 3px solid #90caff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #080e16;
+}
+@media (max-height: 480px) {
+  #unscroll-gate {
+    padding: 16px;
+    max-height: 92vh;
+  }
+  #unscroll-gate #unscroll-exit {
+    position: static;
+    transform: none;
+    display: block;
+    margin-top: 12px;
+  }
+}
 #unscroll-gate[data-view-warning]::backdrop {
-  background: rgb(8 14 22 / 70%);
+  background: rgb(8 14 22 / 82%);
+}
+#unscroll-gate[data-view-warning] .unscroll-projection,
+#unscroll-gate .unscroll-error {
+  color: #9c1d2a;
 }
 #unscroll-gate[data-view-warning] .unscroll-projection {
-  color: #c32636;
   font-weight: 700;
 }
 @media (prefers-color-scheme: dark) {
-  #unscroll-gate[data-view-warning] .unscroll-projection {
+  #unscroll-gate[data-view-warning] .unscroll-projection,
+  #unscroll-gate .unscroll-error {
     color: #ff9da7;
   }
 }
 #unscroll-gate .unscroll-continue {
   display: block;
-  margin-top: 0.75rem;
+  min-height: 36px;
+  margin-top: 8px;
   border: 0;
   background: transparent;
   color: LinkText;
   text-decoration: underline;
-  padding: 0.5rem;
-  font-size: 0.9rem;
+  text-align: left;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 400;
 }
 #unscroll-gate .unscroll-continue:disabled {
   color: GrayText;
   cursor: default;
   text-decoration: none;
+}
+@media (forced-colors: active) {
+  #unscroll-gate,
+  #unscroll-gate button,
+  #unscroll-exit,
+  #unscroll-warning {
+    border: 1px solid ButtonText;
+  }
+  #unscroll-gate button.unscroll-primary {
+    background: Highlight;
+    color: HighlightText;
+  }
 }

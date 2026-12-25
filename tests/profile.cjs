@@ -32,7 +32,7 @@ async function profile(autoplay, run) {
             path.join(tmp, name + '.js'),
             '\n;(' +
               pageTest +
-              ')().then(result => browser.storage.session.set({pageResult:result}), error => browser.storage.session.set({pageResult:String(error)}))'
+              ')().then(result => { if (result !== undefined) return browser.storage.session.set({pageResult:result}) }, error => browser.storage.session.set({pageResult:String(error)}))'
           )
         }
       if (popupTest) fs.appendFileSync(path.join(tmp, 'popup.js'), '\n;(' + popupTest + ')()')

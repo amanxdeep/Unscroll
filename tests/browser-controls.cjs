@@ -34,8 +34,8 @@ const server = http.createServer((request, response) => {
 })
 async function exercisePage() {
   const get = (selector) => document.querySelector(selector)
-  async function until(check) {
-    const deadline = Date.now() + 40000
+  async function until(check, timeout = 40000) {
+    const deadline = Date.now() + timeout
     while (!check()) {
       if (Date.now() > deadline) throw Error('Timeout waiting for ' + check)
       await new Promise((resolve) => setTimeout(resolve, 100))
@@ -61,13 +61,26 @@ async function exercisePage() {
   }
   await until(() => get('#daily').textContent.includes('Unique Shorts'))
   if (!(await browser.storage.session.get('historyOpen')).historyOpen) {
+    let submitted = false
+    const onSubmission = (changes) => {
+      if (changes.historySubmitting?.newValue === true) submitted = true
+    }
+    browser.storage.session.onChanged.addListener(onSubmission)
     await browser.storage.session.set({ historyOpen: true })
-    await until(() => get('#daily').textContent.includes('No normal-window'))
-    get('#older').click()
-    if (!get('#older').hidden || get('#daily').textContent.includes('Unique Shorts'))
-      throw Error('Stale history after deletion')
-    await browser.storage.session.set({ observerCleared: true })
-    return 'historyObserver'
+    try {
+      // The observer's refresh deadline starts when the other tab submits.
+      await until(() => submitted, 85000)
+      await until(() => get('#daily').textContent.includes('No normal-window'))
+      get('#older').click()
+      if (!get('#older').hidden || get('#daily').textContent.includes('Unique Shorts'))
+        throw Error('Stale history after deletion')
+      await browser.storage.session.set({ historyObserverResult: 'cleared' })
+    } catch (error) {
+      await browser.storage.session.set({ historyObserverResult: String(error) })
+    } finally {
+      browser.storage.session.onChanged.removeListener(onSubmission)
+    }
+    return
   }
   get('#begin-clear').click()
   await until(() => !get('#clear-form').hidden)
@@ -76,19 +89,35 @@ async function exercisePage() {
   await until(() => get('#clear-form').hidden)
   const start = Date.now()
   get('#begin-clear').click()
+  await until(() => !get('#clear-form').hidden)
   await until(() => !get('#clear-phrase').disabled)
   if (Date.now() - start < 30000) throw Error('Deletion wait too short')
   get('#clear-phrase').value = 'DELETE MY HISTORY'
   get('#clear-phrase').dispatchEvent(new Event('input'))
   if (!get('#clear-final').disabled) throw Error('Missing final confirmation')
   get('#clear-confirm').click()
+  if (get('#clear-final').disabled)
+    throw Error('Deletion stayed disabled after checking confirmation: ' + get('#history-status').textContent)
   get('#clear-final').click()
-  await until(() => get('#daily').textContent.includes('No normal-window'))
-  for (let i = 0; i < 50; i++) {
-    if ((await browser.storage.session.get('observerCleared')).observerCleared) return 'history'
-    await new Promise((resolve) => setTimeout(resolve, 100))
+  await browser.storage.session.set({ historySubmitting: true })
+  try {
+    await until(() => get('#daily').textContent.includes('No normal-window'))
+  } catch (error) {
+    throw Error(
+      'History did not clear after submission: ' +
+        JSON.stringify({
+          status: get('#history-status').textContent,
+          confirmationOpen: !get('#clear-form').hidden,
+          submitDisabled: get('#clear-final').disabled,
+          preparedRequests: (await browser.storage.session.get('clearRequests')).clearRequests,
+          remainingDays: Object.keys(await browser.storage.local.get(null)).filter((key) =>
+            key.startsWith('history:')
+          ).length
+        }),
+      { cause: error }
+    )
   }
-  throw Error('Other history page did not clear')
+  return 'history'
 }
 async function run() {
   server.listen(0, '127.0.0.1')
@@ -107,11 +136,9 @@ async function run() {
         const result = await driver.wait(
           async () => {
             const value = (await lab()).session.pageResult
-            return (
-              value && value !== 'historyObserver' && (name === 'settings' || value !== 'settings') && value
-            )
+            return value && (name === 'settings' || value !== 'settings') && value
           },
-          50000,
+          name === 'history' ? 85000 : 50000,
           'Expected ' + name
         )
         assert.equal(result, name)
@@ -159,6 +186,12 @@ async function run() {
       await lab({ openPage: 'history.html' })
       await driver.wait(async () => (await lab()).session.historyOpen, 5000)
       await exercise('history')
+      const observerResult = await driver.wait(
+        async () => (await lab()).session.historyObserverResult,
+        45000,
+        'Expected the other history tab to refresh after deletion'
+      )
+      assert.equal(observerResult, 'cleared')
       const cleared = (await lab()).local
       assert.ok(Object.keys(after.local).some((key) => key.startsWith('history:')))
       assert.deepEqual(

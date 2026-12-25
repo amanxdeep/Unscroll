@@ -3,55 +3,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unscroll settings</title>
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="settings.css">
 <main>
-  <h1>Unscroll settings</h1>
-  <p>The feed is endless. Your time isn’t.</p>
-  <section aria-labelledby="limits">
-    <h2 id="limits">Daily Shorts limits</h2>
-    <p>Decreases apply immediately. Increases take effect 24 hours after requesting them, including across the daily reset.</p>
-    <form data-allowance="intentional">
-      <label for="intentional">Intentional viewing</label>
-      <select id="intentional"></select>
-      <button type="submit" aria-label="Save limit for Intentional viewing">Save limit</button>
-      <p class="pending" role="status"></p>
-      <button type="button" class="cancel" hidden>Cancel pending increase</button>
-    </form>
-    <form data-allowance="direct">
-      <label for="direct">Direct links</label>
-      <select id="direct"></select>
-      <button type="submit" aria-label="Save limit for direct links">Save limit</button>
-      <p class="pending" role="status"></p>
-      <button type="button" class="cancel" hidden>Cancel pending increase</button>
-    </form>
-  </section>
-  <section aria-labelledby="privacy">
-    <h2 id="privacy">Private windows</h2>
-    <p id="private-access" role="status">Checking private-window permission…</p>
-    <p>Both allowances are shared when private browsing access is enabled. Private activity is excluded from history. Shared limits and warning counts may indirectly reveal that private viewing occurred.</p>
-  </section>
-  <p><a href="history.html">Open activity history</a></p>
-  <p id="settings-status" role="status"></p>
-  <details id="advanced">
-    <summary>Advanced</summary>
-    <details id="intentional-options">
-      <summary>Intentional Mode</summary>
-      <p>Keep a YouTube tab open. Intentional Mode shows Shorts on Home and in search results. Choose a Short and press Play to watch it.</p>
-      <button type="button" id="exit" hidden>Return to Strict Mode</button>
-      <button type="button" id="begin" hidden>Enter Intentional Mode</button>
-      <form id="activation" hidden aria-labelledby="checklist-heading">
-        <h3 id="checklist-heading">Check all three boxes first</h3>
-        <label><input type="checkbox">I know what I came to watch.</label>
-        <label><input type="checkbox">I’ll stop when my viewing time is up.</label>
-        <label><input type="checkbox">I understand usage is recorded locally.</label>
-        <label for="phrase">Type <b>I CHOOSE TO WATCH SHORTS</b></label>
-        <input id="phrase" autocomplete="off" disabled>
-        <button type="submit" id="confirm" disabled>Enter Intentional Mode</button>
-        <button type="button" id="cancel">Stay in Strict Mode</button>
-      </form>
-      <p id="mode-notice" role="status"></p>
-    </details>
-  </details>
+<h1 class="brand"><img src="icon.svg" alt="" width="24" height="24">Unscroll settings</h1>
+<p class="muted">The feed is endless. Your time isn’t.</p>
+<section aria-labelledby="limits">
+<h2 id="limits">Daily Shorts limits</h2>
+<p class="muted">Decreases apply now; lowering below today’s usage stops Shorts until reset. Increases apply in 24 hours.</p>
+<form data-allowance="intentional">
+<div class="row"><div><label for="intentional">Intentional viewing</label><span class="hint">Home, search, comments or descriptions</span></div>
+<div class="ctl"><select id="intentional" disabled></select><button type="submit" aria-label="Save limit for Intentional viewing" disabled>Save limit</button></div></div>
+<p class="pending" role="status"></p><p class="sub muted" role="status"></p>
+<button type="button" class="cancel" hidden>Cancel pending increase</button>
+</form>
+<form data-allowance="direct">
+<div class="row"><div><label for="direct">Direct links</label><span class="hint">Shared links, bookmarks or pasted URLs</span></div>
+<div class="ctl"><select id="direct" disabled></select><button type="submit" aria-label="Save limit for direct links" disabled>Save limit</button></div></div>
+<p class="pending" role="status"></p><p class="sub muted" role="status"></p>
+<button type="button" class="cancel" hidden>Cancel pending increase</button>
+</form>
+<p id="settings-status" role="status"></p>
+</section>
+<section aria-labelledby="privacy">
+<h2 id="privacy">Private windows</h2>
+<p id="private-access" role="status">Checking private-window permission…</p>
+<p class="muted">Both daily limits are shared when enabled. Private activity is excluded from history, though shared limits and warning counts may indirectly show it occurred.</p>
+</section>
+<section aria-labelledby="hh" class="row">
+<div><h2 id="hh">Activity history</h2><p class="muted">View or clear normal-window Shorts records.</p></div>
+<a class="btn" href="history.html">Open activity history</a>
+</section>
+<details id="advanced">
+<summary>Advanced</summary>
+<details id="intentional-options">
+<summary>Intentional Mode</summary>
+<p class="muted">Keep a YouTube tab open. Intentional Mode shows Shorts on Home and in search results. Choose a Short and press Play to watch it.</p>
+<button type="button" id="exit" class="primary" hidden>Return to Strict Mode</button>
+<button type="button" id="begin" hidden>Enter Intentional Mode</button>
+<form id="activation" hidden aria-labelledby="checklist-heading">
+<h3 id="checklist-heading">Check all three boxes first</h3>
+<p class="hint" id="wh">All three start a 15-second wait. Changing a box restarts it.</p>
+<label class="check"><input type="checkbox"><span>I know what I came to watch.</span></label>
+<label class="check"><input type="checkbox"><span>I’ll stop when my viewing time is up.</span></label>
+<label class="check"><input type="checkbox"><span>I understand usage is recorded locally.</span></label>
+<label for="phrase">Type <b>I CHOOSE TO WATCH SHORTS</b></label>
+<input id="phrase" autocomplete="off" disabled aria-describedby="wh">
+<div class="acts"><button type="submit" id="confirm" disabled aria-describedby="wh">Enter Intentional Mode</button> <button type="button" id="cancel" class="primary">Stay in Strict Mode</button></div>
+</form>
+<p id="mode-notice" role="status" aria-live="polite"></p>
+</details>
+</details>
 </main>
 <script src="ui.js"></script>
 <script src="messages.js"></script>

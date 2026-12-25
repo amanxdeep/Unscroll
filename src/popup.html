@@ -2,12 +2,13 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Unscroll</title>
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="popup.css">
 <main>
-<header><h1>Unscroll</h1> <strong id="mode" role="status">Checking…</strong></header>
-<p id="private" hidden>To protect private windows, allow private access in Firefox Add-ons.</p>
-<button type="button" id="exit" hidden>Return to Strict Mode</button>
-<p id="notice" role="status"></p>
+<header><h1 class="brand"><img src="icon.svg" alt="" width="22" height="22">Unscroll</h1><strong id="mode" class="pill" role="status">Checking…</strong></header>
+<p id="private" class="notice" hidden>To protect private windows, enable “Run in Private Windows” for Unscroll in Firefox Add-ons.</p>
+<p id="notice" role="status" aria-live="polite"></p>
+<button type="button" id="exit" class="primary" hidden>Return to Strict Mode</button>
 <button id="settings" type="button">Settings</button>
 </main>
 <script src="ui.js"></script>
